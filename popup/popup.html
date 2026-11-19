@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Video Quality Controller</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="popup">
+      <header class="header">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <div class="brand-text">
+            <h1 class="title">Video Quality Controller</h1>
+            <p class="subtitle">Unified video quality, one setting</p>
+          </div>
+        </div>
+        <span class="version" id="version">v0.1.0</span>
+      </header>
+
+      <section class="card" aria-labelledby="status-heading">
+        <h2 class="card-title" id="status-heading">Status</h2>
+
+        <ul class="status-list">
+          <li class="status-row">
+            <span class="status-label">Extension</span>
+            <span class="status-value">
+              <span class="dot dot-ok" aria-hidden="true"></span>
+              Loaded
+            </span>
+          </li>
+          <li class="status-row">
+            <span class="status-label">Service worker</span>
+            <span class="status-value" id="worker-status">
+              <span class="dot dot-pending" aria-hidden="true"></span>
+              Checking…
+            </span>
+          </li>
+          <li class="status-row">
+            <span class="status-label">Settings storage</span>
+            <span class="status-value" id="storage-status">
+              <span class="dot dot-pending" aria-hidden="true"></span>
+              Checking…
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="card" aria-labelledby="engine-heading">
+        <h2 class="card-title" id="engine-heading">Quality control</h2>
+        <p class="notice">
+          Scaffold only. The quality engine is not implemented yet, so no video
+          quality is changed on any site.
+        </p>
+        <ul class="platform-list" id="platform-list" aria-label="Planned platforms"></ul>
+      </section>
+
+      <footer class="footer">
+        <p>Privacy first · No network requests · Storage permission only</p>
+      </footer>
+    </main>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

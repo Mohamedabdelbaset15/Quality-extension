@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Video Quality Controller",
+  "version": "0.1.0",
+  "description": "Privacy-first scaffold for unified video quality control on YouTube, Facebook and X. Engine not implemented yet.",
+  "action": {
+    "default_title": "Video Quality Controller",
+    "default_popup": "popup/popup.html"
+  },
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage"
+  ]
+}
