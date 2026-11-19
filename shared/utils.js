@@ -17,26 +17,56 @@ export function clamp(value, min, max) {
 }
 
 /**
- * True when the value is a non-null, non-array object.
+ * True when the value is a plain object.
+ *
+ * A plain object is an object whose prototype is Object.prototype or null.
+ * Arrays, Date, Map, Set, RegExp, class instances, and all primitives are
+ * rejected. This matches the function name and keeps the engine free of
+ * platform-specific or class-based inputs.
+ *
  * @param {unknown} value
  * @returns {boolean}
  */
 export function isPlainObject(value) {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 }
 
 /**
- * Parse a quality label such as "1080p", "720p60" or "144p" into its height.
- * Returns null when the label does not start with a pixel height.
- * This is a parsing helper only; it makes no quality-selection decision.
- * @param {string} label
+ * Parse a quality height from a number or label.
+ *
+ * Accepted forms:
+ * - positive safe integer: 360
+ * - numeric string: "360"
+ * - quality label: "360p", "720p60", "1080P"
+ *
+ * Returns null for anything else, including zero, negative numbers, decimals,
+ * NaN, Infinity, "auto", and empty strings. This is a parsing helper only; it
+ * makes no quality-selection decision.
+ *
+ * @param {unknown} value
  * @returns {number|null}
  */
-export function parseQualityHeight(label) {
-  if (typeof label !== 'string') {
+export function parseQualityHeight(value) {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0 ? value : null;
+  }
+
+  if (typeof value !== 'string') {
     return null;
   }
 
-  const match = label.trim().match(/^(\d{3,4})p(?:\d+)?$/i);
-  return match ? Number(match[1]) : null;
+  const trimmed = value.trim();
+  const match = trimmed.match(/^(\d+)p(?:\d+)?$/i) ?? trimmed.match(/^(\d+)$/);
+
+  if (!match) {
+    return null;
+  }
+
+  const height = Number(match[1]);
+  return Number.isSafeInteger(height) && height > 0 ? height : null;
 }
