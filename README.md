@@ -182,12 +182,12 @@ engine never returns a height that the platform did not offer.
 The requested quality always wins when it is available, regardless of Data
 Saver.
 
-**Data Saver ON** (prefer lower when the request is missing):
+**Data Saver ON** (prefer lower when the requested quality is unavailable):
 
 1. Nearest lower level.
 2. Otherwise the lowest available level.
 
-**Data Saver OFF** (prefer higher when the request is missing):
+**Data Saver OFF** (prefer higher when the requested quality is unavailable):
 
 1. Nearest higher level.
 2. Otherwise the highest available level.
@@ -204,7 +204,7 @@ Saver.
 | 1080 | 720, 1080, 1440 | OFF | 1080 | `exact` |
 | 4320 | 2160, 4320 | ON | 4320 | `exact` |
 
-`dataSaverEnabled` defaults to `false` when omitted.
+`dataSaverEnabled` defaults to `DEFAULT_SETTINGS.dataSaver` (`true`) when omitted.
 
 ### Normalisation rules
 
@@ -299,12 +299,12 @@ chrome-extension://EXTENSION_ID/tests/quality-engine.test.html
 3. Open the URL above in a new tab.
 4. The page shows total, passed, and failed counts, plus failure details.
 
-Expected result for the current suite: **49 tests, 49 passed, 0 failed**, with
-the banner “All 29 tests passed.” Results are also available in the console and
+Expected result for the current suite: **52 tests, 52 passed, 0 failed**, with
+the banner “All 52 tests passed.” Results are also available in the console and
 in `window.__VQC_TEST_RESULTS__`.
 
 The suite was executed during this milestone in headless Chrome 157 and
-headless Edge 157 with the unpacked extension loaded, and produced 29/29 in
+headless Edge 157 with the unpacked extension loaded, and produced 52/52 in
 both. Re-run it locally after any engine change; that is the authoritative
 check.
 
@@ -349,7 +349,7 @@ Tests make no network requests and do not read or write extension storage.
   handles Auto, and returns adapter-ready results.
 - Fallback engine normalises mixed input, removes duplicates, sorts levels, and
   resolves nearest levels.
-- 49 browser-based engine tests pass in Chrome and Edge.
+- 52 browser-based engine tests pass in Chrome and Edge.
 
 ## What does not work yet
 

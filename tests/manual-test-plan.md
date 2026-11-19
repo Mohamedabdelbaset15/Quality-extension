@@ -55,15 +55,15 @@ Run this section once in Chrome and once in Edge.
 | # | Step | Expected |
 | --- | --- | --- |
 | 5.1 | Open `chrome-extension://EXTENSION_ID/tests/quality-engine.test.html` (the same scheme in Edge, using the Edge card's ID) | Page titled "Quality Engine Tests — Video Quality Controller" |
-| 5.2 | Read the three summary cards | Tests = 49, Passed = 49, Failed = 0 |
-| 5.3 | Read the status banner | "All 29 tests passed." |
-| 5.4 | Inspect the results list | 49 rows, each marked PASS |
+| 5.2 | Read the three summary cards | Tests = 52, Passed = 52, Failed = 0 |
+| 5.3 | Read the status banner | "All 52 tests passed." |
+| 5.4 | Inspect the results list | 52 rows, each marked PASS |
 | 5.5 | Confirm the failure section | Hidden; no failure details shown |
-| 5.6 | Open DevTools → Console | Log `[VQC tests] 49/49 passed`; no errors |
-| 5.7 | In the console run `window.__VQC_TEST_RESULTS__` | Object with `total: 29`, `passed: 29`, `failed: 0` |
+| 5.6 | Open DevTools → Console | Log `[VQC tests] 52/52 passed`; no errors |
+| 5.7 | In the console run `window.__VQC_TEST_RESULTS__` | Object with `total: 52`, `passed: 52`, `failed: 0` |
 | 5.8 | DevTools → Network while reloading the page | Only local extension files; no external requests |
-| 5.9 | Reload the page | Same 49/49 result |
-| 5.10 | Repeat 5.1–5.9 in the other browser | Identical 49/49 result |
+| 5.9 | Reload the page | Same 52/52 result |
+| 5.10 | Repeat 5.1–5.9 in the other browser | Identical 52/52 result |
 
 If the suite grows later, expect the displayed total to match the number of
 registered tests; the pass/fail rule stays "0 failed". Do not edit the expected
@@ -136,8 +136,8 @@ page (module scope is not global, so prefer adding a test case instead).
 - [ ] Manifest valid and complete; permissions unchanged (`storage` only)
 - [ ] Loads unpacked in Chrome
 - [ ] Loads unpacked in Edge
-- [ ] Automated engine suite: 49/49 in Chrome
-- [ ] Automated engine suite: 49/49 in Edge
+- [ ] Automated engine suite: 52/52 in Chrome
+- [ ] Automated engine suite: 52/52 in Edge
 - [ ] Popup renders correctly in light and dark mode
 - [ ] Service worker loads and responds
 - [ ] Default settings seeded once

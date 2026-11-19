@@ -1,5 +1,5 @@
 /**
- * Browser test runner for the v0.2.0 quality selection logic.
+ * Browser test runner for the v0.2.1 quality selection logic.
  *
  * Runs entirely inside the extension origin:
  * chrome-extension://EXTENSION_ID/tests/quality-engine.test.html
@@ -1065,6 +1065,126 @@ test('rejects invalid options object types', () => {
     assertEqual(result.status, 'invalid-request', `status for ${format(options)}`);
     assertEqual(result.selectedQuality, null, 'selectedQuality');
   }
+});
+
+/* ------------------------------------------------------------------ */
+/* Safe metadata property copying                                      */
+/* ------------------------------------------------------------------ */
+
+test('preserves an own __proto__ key supplied through metadata', () => {
+  const protoValue = { marker: 'test-prototype' };
+  const sourceMetadata = {};
+  Object.defineProperty(sourceMetadata, '__proto__', {
+    value: protoValue,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+
+  const result = selectQuality({
+    requestedHeight: 720,
+    availableQualities: [
+      {
+        height: 720,
+        label: '720p',
+        id: 'x',
+        metadata: sourceMetadata,
+      },
+    ],
+    dataSaverEnabled: true,
+  });
+
+  assert(
+    Object.hasOwn(result.selectedQuality.metadata, '__proto__'),
+    'metadata must own __proto__',
+  );
+  assert(
+    result.selectedQuality.metadata.__proto__ === protoValue,
+    'metadata.__proto__ value',
+  );
+  assert(
+    Object.getPrototypeOf(result.selectedQuality.metadata) === Object.prototype,
+    'metadata prototype must remain Object.prototype',
+  );
+  assert(
+    Object.hasOwn(sourceMetadata, '__proto__'),
+    'source metadata must remain unchanged',
+  );
+  assertEqual(
+    sourceMetadata.__proto__,
+    protoValue,
+    'source metadata.__proto__ value',
+  );
+  assert(
+    Object.getPrototypeOf(sourceMetadata) === Object.prototype,
+    'source metadata prototype must remain unchanged',
+  );
+});
+
+test('preserves an own __proto__ key supplied as an additional property', () => {
+  const protoValue = { marker: 'test-prototype' };
+  const entry = { height: 720, label: '720p', id: 'x' };
+  Object.defineProperty(entry, '__proto__', {
+    value: protoValue,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+
+  const result = selectQuality({
+    requestedHeight: 720,
+    availableQualities: [entry],
+    dataSaverEnabled: true,
+  });
+
+  assert(
+    Object.hasOwn(result.selectedQuality.metadata, '__proto__'),
+    'metadata must own __proto__',
+  );
+  assert(
+    result.selectedQuality.metadata.__proto__ === protoValue,
+    'metadata.__proto__ value',
+  );
+  assert(
+    Object.getPrototypeOf(result.selectedQuality.metadata) === Object.prototype,
+    'metadata prototype must remain Object.prototype',
+  );
+  assert(
+    Object.hasOwn(entry, '__proto__'),
+    'source entry must remain unchanged',
+  );
+  assertEqual(
+    entry.__proto__,
+    protoValue,
+    'source entry.__proto__ value',
+  );
+  assert(
+    Object.getPrototypeOf(entry) === Object.prototype,
+    'source entry prototype must remain unchanged',
+  );
+});
+
+test('metadata merge keeps direct properties ahead of nested metadata', () => {
+  const result = selectQuality({
+    requestedHeight: 720,
+    availableQualities: [
+      {
+        height: 720,
+        label: '720p',
+        id: 'x',
+        metadata: { shared: 'from-metadata', onlyMetadata: true },
+        shared: 'from-entry',
+      },
+    ],
+    dataSaverEnabled: true,
+  });
+
+  assertEqual(result.selectedQuality.metadata.shared, 'from-entry', 'merge precedence');
+  assertEqual(
+    result.selectedQuality.metadata.onlyMetadata,
+    true,
+    'nested metadata preserved',
+  );
 });
 
 /* ------------------------------------------------------------------ */

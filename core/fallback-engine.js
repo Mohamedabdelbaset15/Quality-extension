@@ -35,6 +35,32 @@ export const FALLBACK_STATUS = Object.freeze({
 });
 
 /**
+ * Copy one enumerable own property without invoking inherited setters.
+ *
+ * A normal assignment such as `target["__proto__"] = value` would invoke
+ * Object.prototype's __proto__ setter and change the target's prototype. This
+ * helper defines a real own data property instead.
+ *
+ * @param {Record<string, unknown>} target
+ * @param {Record<string, unknown>} source
+ * @param {string} key
+ */
+function copyOwnEnumerableProperty(target, source, key) {
+  const descriptor = Object.getOwnPropertyDescriptor(source, key);
+
+  if (!descriptor || !descriptor.enumerable) {
+    return;
+  }
+
+  Object.defineProperty(target, key, {
+    value: source[key],
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
+/**
  * Normalise a single quality entry.
  *
  * Accepted forms:
@@ -99,7 +125,7 @@ function normalizeQuality(entry) {
 
     if (isPlainObject(entry.metadata)) {
       for (const key of Object.keys(entry.metadata)) {
-        metadata[key] = entry.metadata[key];
+        copyOwnEnumerableProperty(metadata, entry.metadata, key);
       }
     }
 
@@ -110,7 +136,7 @@ function normalizeQuality(entry) {
         key !== 'id' &&
         key !== 'metadata'
       ) {
-        metadata[key] = entry[key];
+        copyOwnEnumerableProperty(metadata, entry, key);
       }
     }
   } else {
