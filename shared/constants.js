@@ -9,7 +9,7 @@
 
 /** Extension identity. Keep in sync with manifest.json. */
 export const EXTENSION_NAME = 'Video Quality Controller';
-export const EXTENSION_VERSION = '0.1.0';
+export const EXTENSION_VERSION = '0.2.1';
 
 /** Platforms planned for integration. Adapters live under /platforms. */
 export const PLATFORM_IDS = Object.freeze(['youtube', 'facebook', 'x']);
@@ -31,7 +31,8 @@ export const STORAGE_KEYS = Object.freeze({
  *
  * - preferredQuality: a quality label from quality-engine, or null for "auto".
  * - dataSaver: prefer the nearest lower quality when the preferred one is
- *   unavailable (higher quality when disabled).
+ *   unavailable (higher quality when disabled). The engine treats an omitted
+ *   value as this default; invalid non-boolean values are rejected.
  */
 export const DEFAULT_SETTINGS = Object.freeze({
   preferredQuality: null,
