@@ -26,8 +26,9 @@ experience:
 - respect a manual change made by the user for the current video;
 - resume automatic control when a new video starts.
 
-The selection and fallback logic exists now. Platform detection, injection,
-player control, settings UI, and manual override do not.
+The selection, fallback, and pure manual-override logic exist now. Platform
+detection, injection, player control, settings UI, and manual-override
+integration do not.
 
 ## Technology
 
@@ -65,7 +66,7 @@ video_quality_controller/
 │   ├── quality-engine.js      # Implemented: selection entry point
 │   ├── fallback-engine.js     # Implemented: normalise + fallback policy
 │   ├── settings-manager.js    # Planned: settings read/write/validation
-│   └── manual-override.js     # Planned: per-video manual override
+│   └── manual-override.js     # Implemented: pure per-video override logic
 │
 ├── platforms/
 │   ├── youtube/adapter.js     # Planned: YouTube integration
@@ -82,13 +83,15 @@ video_quality_controller/
 │
 └── tests/
     ├── manual-test-plan.md    # Manual verification plan
+    ├── manual-override.test.js   # Manual override test cases
     ├── quality-engine.test.html  # Browser test runner UI
-    └── quality-engine.test.js    # Engine test cases
+    └── quality-engine.test.js    # Engine + override test runner
 ```
 
-`core/settings-manager.js`, `core/manual-override.js`, and all platform adapters
-are still documentation-only modules. Nothing is referenced by the manifest and
-nothing is injected into pages.
+`core/settings-manager.js` and all platform adapters are JavaScript scaffold
+modules. `core/manual-override.js` is a pure-logic module with no runtime
+integration yet. Nothing is referenced by the manifest and nothing is injected
+into pages.
 
 ## Quality engine (v0.2.1)
 
@@ -299,14 +302,12 @@ chrome-extension://EXTENSION_ID/tests/quality-engine.test.html
 3. Open the URL above in a new tab.
 4. The page shows total, passed, and failed counts, plus failure details.
 
-Expected result for the current suite: **52 tests, 52 passed, 0 failed**, with
-the banner “All 52 tests passed.” Results are also available in the console and
+Expected result for the current suite: **68 tests, 68 passed, 0 failed**, with
+the banner “All 68 tests passed.” Results are also available in the console and
 in `window.__VQC_TEST_RESULTS__`.
 
-The suite was executed during this milestone in headless Chrome 157 and
-headless Edge 157 with the unpacked extension loaded, and produced 52/52 in
-both. Re-run it locally after any engine change; that is the authoritative
-check.
+The suite was executed in headless Chrome and Edge and produced 68/68 in both.
+Re-run it locally after any engine change; that is the authoritative check.
 
 Tests make no network requests and do not read or write extension storage.
 
@@ -349,14 +350,14 @@ Tests make no network requests and do not read or write extension storage.
   handles Auto, and returns adapter-ready results.
 - Fallback engine normalises mixed input, removes duplicates, sorts levels, and
   resolves nearest levels.
-- 52 browser-based engine tests pass in Chrome and Edge.
+- 68 browser-based engine and manual-override tests pass in Chrome and Edge.
 
 ## What does not work yet
 
 - No platform detection, content scripts, or host permissions.
 - No YouTube, Facebook, or X integration.
 - No player control, so no video quality is changed on any site.
-- No manual-override detection.
+- No platform manual-override detection or integration.
 - No settings UI or Data Saver toggle; the popup remains informational.
 - No options page, no icons, no store package.
 - The engine is not yet wired to the popup or service worker.

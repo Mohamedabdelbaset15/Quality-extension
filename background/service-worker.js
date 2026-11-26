@@ -11,7 +11,12 @@
  * core engines.
  */
 
-import { STORAGE_KEYS, DEFAULT_SETTINGS, MESSAGE_TYPES } from '../shared/constants.js';
+import {
+  STORAGE_KEYS,
+  DEFAULT_SETTINGS,
+  MESSAGE_TYPES,
+  EXTENSION_VERSION,
+} from '../shared/constants.js';
 
 const LOG_PREFIX = '[Video Quality Controller]';
 
@@ -30,7 +35,7 @@ async function seedDefaultSettings() {
 }
 
 chrome.runtime.onInstalled.addListener(async (details) => {
-  console.info(`${LOG_PREFIX} installed (${details.reason}), version 0.1.0`);
+  console.info(`${LOG_PREFIX} installed (${details.reason}), version ${EXTENSION_VERSION}`);
   await seedDefaultSettings();
 });
 
