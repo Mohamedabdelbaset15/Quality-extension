@@ -15,6 +15,7 @@ let normalizeQualities;
 let resolveFallback;
 let isPlainObject;
 let DEFAULT_SETTINGS;
+let registerManualOverrideTests;
 let initializationError = null;
 
 try {
@@ -22,6 +23,7 @@ try {
   ({ normalizeQualities, resolveFallback } = await import('../core/fallback-engine.js'));
   ({ isPlainObject } = await import('../shared/utils.js'));
   ({ DEFAULT_SETTINGS } = await import('../shared/constants.js'));
+  ({ registerManualOverrideTests } = await import('./manual-override.test.js'));
 } catch (error) {
   initializationError = error;
 }
@@ -1190,6 +1192,15 @@ test('metadata merge keeps direct properties ahead of nested metadata', () => {
 /* ------------------------------------------------------------------ */
 /* Runner and DOM rendering                                            */
 /* ------------------------------------------------------------------ */
+
+if (!initializationError) {
+  registerManualOverrideTests({
+    test,
+    assert,
+    assertEqual,
+    assertDeepEqual,
+  });
+}
 
 const results = initializationError
   ? []
