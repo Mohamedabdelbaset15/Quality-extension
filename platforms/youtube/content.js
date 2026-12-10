@@ -14,12 +14,14 @@
  *
  * Only https://www.youtube.com/watch?v=... pages are handled. Every
  * sendMessage call is wrapped so an extension reload never crash-loops.
- * Nothing is logged except one-line warnings on failure.
+ * Nothing is logged except one-line warnings on failure, unless the
+ * opt-in `vqc:debug` storage key is true (diagnostics only; see the
+ * manual test plan). Probe results are logged locally and are never
+ * sent to the service worker.
  */
 (() => {
   'use strict';
 
-  const DEBUG = false;
   const PREFIX = '[VQC-YT]';
   const READY_TYPE = 'vqc-yt-main-ready';
   const REQUEST_READY_TYPE = 'vqc-yt-request-ready';
@@ -29,12 +31,18 @@
   const QUALITY_EVENT_TYPE = 'vqc-yt-quality-event';
   const MENU_CLICK_TYPE = 'vqc-yt-menu-click';
   const NAVIGATE_TYPE = 'vqc-yt-navigate';
+  const DEBUG_STATE_TYPE = 'vqc-yt-debug-state';
+  const REQUEST_PROBE_TYPE = 'vqc-yt-request-probe';
+  const PROBE_TYPE = 'vqc-yt-probe';
   const EVALUATE_TYPE = 'vqc:youtube-evaluate';
   const SETTINGS_KEY = 'vqc:settings';
+  const DEBUG_KEY = 'vqc:debug';
 
   const POLL_INTERVAL_MS = 500;
   const POLL_WINDOW_MS = 15000;
   const CONFIRM_DELAY_MS = 1500;
+  const PROBE_DELAYS_MS = [1000, 3000, 8000];
+  const SW_SLOW_MS = 3000;
 
   let nonce = null;
   let swState = null;
@@ -49,6 +57,12 @@
   let swChain = Promise.resolve();
   let swWarned = false;
 
+  let debugOn = false;
+  let debugReadDone = false;
+  const debugQueue = [];
+  let probeTimers = [];
+  let probeSeq = 0;
+
   function warn(message) {
     try {
       console.warn(PREFIX + ' ' + message);
@@ -57,9 +71,61 @@
     }
   }
 
-  function debug(message) {
-    if (DEBUG) {
-      warn(message);
+  // Opt-in debug logging (diagnostics only). Lines queued before the
+  // startup storage read completes are flushed only if debug is on.
+  function dbg(message) {
+    if (debugOn) {
+      try {
+        console.log(PREFIX + ' +' + Math.floor(performance.now()) + ' iso ' + message);
+      } catch (error) {
+        // Console unavailable; nothing else can be done.
+      }
+    } else if (!debugReadDone && debugQueue.length < 50) {
+      debugQueue.push(message);
+    }
+  }
+
+  function flushDebugQueue() {
+    if (!debugOn) {
+      debugQueue.length = 0;
+      return;
+    }
+    while (debugQueue.length > 0) {
+      const message = debugQueue.shift();
+      try {
+        console.log(PREFIX + ' +' + Math.floor(performance.now()) + ' iso ' + message);
+      } catch (error) {
+        // Console unavailable; nothing else can be done.
+      }
+    }
+  }
+
+  function clearProbes() {
+    for (let i = 0; i < probeTimers.length; i += 1) {
+      window.clearTimeout(probeTimers[i]);
+    }
+    probeTimers = [];
+  }
+
+  function pushDebugStateToMain() {
+    if (nonce !== null) {
+      postToMain({ type: DEBUG_STATE_TYPE, nonce, enabled: debugOn === true });
+    }
+  }
+
+  function setDebugEnabled(on) {
+    const next = on === true;
+    if (!next && debugOn) {
+      dbg('debug mode off');
+    }
+    debugOn = next;
+    if (!debugOn) {
+      clearProbes();
+      debugQueue.length = 0;
+    }
+    pushDebugStateToMain();
+    if (debugOn) {
+      dbg('debug mode on');
     }
   }
 
@@ -113,10 +179,14 @@
     }
   }
 
-  function stopPolling() {
+  function stopPolling(reason) {
+    const wasPolling = polling;
     polling = false;
     clearTimer(pollTimer);
     pollTimer = null;
+    if (wasPolling && typeof reason === 'string') {
+      dbg('polling stop reason=' + reason + ' videoId=' + (currentVideoId() || 'null'));
+    }
   }
 
   function stopConfirm() {
@@ -131,18 +201,24 @@
   }
 
   function resetForVideo(videoId) {
-    stopPolling();
+    const previous = lastHandledVideoId;
+    stopPolling('video-reset');
     stopConfirm();
     stopUserChoiceTimer();
+    clearProbes();
     swState = freshState();
     lastSnapshot = null;
     lastHandledVideoId = videoId;
+    if (previous !== videoId) {
+      dbg('video changed ' + (previous || 'null') + ' -> ' + (videoId || 'null'));
+    }
   }
 
   function leaveWatchPage() {
-    stopPolling();
+    stopPolling('left-watch');
     stopConfirm();
     stopUserChoiceTimer();
+    clearProbes();
     swState = null;
     lastSnapshot = null;
     lastHandledVideoId = null;
@@ -157,9 +233,17 @@
   }
 
   async function sendToWorker(input) {
+    let slowTimer = window.setTimeout(() => {
+      slowTimer = null;
+      dbg(
+        'sw contact timeout pending >' + SW_SLOW_MS + 'ms input=' +
+          (input && typeof input.type === 'string' ? input.type : 'null'),
+      );
+    }, SW_SLOW_MS);
     try {
       if (!chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') {
         warnSwFailure(new Error('runtime messaging unavailable'));
+        dbg('sw contact failed: runtime messaging unavailable');
         return null;
       }
       const response = await chrome.runtime.sendMessage({
@@ -174,14 +258,71 @@
       return response && response.decision ? response.decision : null;
     } catch (error) {
       warnSwFailure(error);
+      dbg('sw contact failed: ' + errorText(error));
       return null;
+    } finally {
+      if (slowTimer !== null) {
+        window.clearTimeout(slowTimer);
+      }
     }
+  }
+
+  // Read-only post-apply probes (debug only): ask the main world for the
+  // current quality later and log MATCH/DIFFERENT. Results are never sent
+  // to the service worker and never trigger an apply.
+  function scheduleProbes(token) {
+    const videoId = currentVideoId();
+    for (let i = 0; i < PROBE_DELAYS_MS.length; i += 1) {
+      const delayMs = PROBE_DELAYS_MS[i];
+      const probeId = ++probeSeq;
+      const timer = window.setTimeout(() => {
+        if (!debugOn || currentVideoId() !== videoId) {
+          return;
+        }
+        postToMain({
+          type: REQUEST_PROBE_TYPE,
+          nonce,
+          probeId,
+          appliedToken: token,
+          delayMs,
+          videoId,
+        });
+      }, delayMs);
+      probeTimers.push(timer);
+    }
+  }
+
+  function onProbeMessage(data) {
+    if (!debugOn) {
+      return;
+    }
+    if (typeof data.videoId !== 'string' || data.videoId !== currentVideoId()) {
+      return;
+    }
+    const levels = Array.isArray(data.levels) ? data.levels : [];
+    const mark =
+      typeof data.currentQuality === 'string' && data.currentQuality === data.appliedToken
+        ? 'MATCH'
+        : 'DIFFERENT';
+    dbg(
+      'probe +' + String(data.delayMs) + 'ms applied=' + String(data.appliedToken) +
+        ' currentQuality=' + String(data.currentQuality) +
+        ' levels=' + levels.length + ' ' + mark,
+    );
   }
 
   function handleDecision(decision) {
     if (!decision || typeof decision !== 'object') {
       return;
     }
+    dbg(
+      'decision reason=' + decision.reason +
+        ' apply=' + decision.apply +
+        ' token=' + decision.token +
+        ' height=' + decision.height +
+        ' overrideActive=' + decision.overrideActive +
+        ' userChoiceDeadline=' + decision.userChoiceDeadline,
+    );
     if (typeof decision.userChoiceDeadline === 'number') {
       stopUserChoiceTimer();
       const delay = Math.max(0, decision.userChoiceDeadline - Date.now());
@@ -213,7 +354,10 @@
         token: decision.token,
         videoId: currentVideoId(),
       });
-      debug('apply requested: ' + decision.token);
+      dbg('apply request token=' + decision.token + ' videoId=' + (currentVideoId() || 'null'));
+      if (debugOn) {
+        scheduleProbes(decision.token);
+      }
     }
   }
 
@@ -230,13 +374,17 @@
     }, CONFIRM_DELAY_MS);
   }
 
-  function startPolling() {
+  function startPolling(reason) {
     if (currentVideoId() === null) {
       return;
     }
     stopPolling();
     polling = true;
     pollDeadline = Date.now() + POLL_WINDOW_MS;
+    dbg(
+      'polling start reason=' + (typeof reason === 'string' ? reason : 'unspecified') +
+        ' videoId=' + currentVideoId(),
+    );
     requestSnapshot('poll');
   }
 
@@ -273,6 +421,37 @@
     return false;
   }
 
+  // Logging-only playable token list (mirrors the derived filter closely
+  // enough for diagnostics; the service worker remains authoritative).
+  function playableTokensForLog(snapshot) {
+    const tokens = [];
+    const seen = new Set();
+    const add = (raw) => {
+      if (typeof raw !== 'string') {
+        return;
+      }
+      const token = raw.trim();
+      if (token === '' || token.toLowerCase() === 'auto' || seen.has(token)) {
+        return;
+      }
+      seen.add(token);
+      tokens.push(token);
+    };
+    if (Array.isArray(snapshot.data) && snapshot.data.length > 0) {
+      for (let i = 0; i < snapshot.data.length; i += 1) {
+        const entry = snapshot.data[i];
+        if (entry && typeof entry === 'object' && entry.isPlayable === true) {
+          add(entry.quality);
+        }
+      }
+    } else if (Array.isArray(snapshot.levels)) {
+      for (let i = 0; i < snapshot.levels.length; i += 1) {
+        add(snapshot.levels[i]);
+      }
+    }
+    return tokens;
+  }
+
   function onSnapshotMessage(data) {
     const changed = noticeVideoId(typeof data.videoId === 'string' ? data.videoId : null);
     lastSnapshot = {
@@ -281,6 +460,12 @@
       data: Array.isArray(data.data) ? data.data : null,
       currentQuality: typeof data.currentQuality === 'string' ? data.currentQuality : null,
     };
+    dbg(
+      'snapshot videoId=' + (lastSnapshot.videoId || 'null') +
+        ' levels=' + lastSnapshot.levels.length +
+        ' playableTokens=' + JSON.stringify(playableTokensForLog(lastSnapshot)) +
+        ' currentQuality=' + lastSnapshot.currentQuality,
+    );
     const wasConfirm = data.reason === 'confirm';
     enqueue(async () => {
       const decision = await sendToWorker({
@@ -301,7 +486,7 @@
           }, POLL_INTERVAL_MS);
         } else {
           const applied = decision && decision.apply === true;
-          stopPolling();
+          stopPolling(applied ? 'applied' : 'poll-complete');
           if (applied) {
             scheduleConfirm();
           }
@@ -309,11 +494,15 @@
       }
     });
     if (changed) {
-      startPolling();
+      startPolling('video-change');
     }
   }
 
   function onQualityEventMessage(data) {
+    dbg(
+      'quality event token=' + String(data.token) +
+        ' videoId=' + (typeof data.videoId === 'string' ? data.videoId : 'null'),
+    );
     noticeVideoId(typeof data.videoId === 'string' ? data.videoId : null);
     if (currentVideoId() === null) {
       return;
@@ -331,6 +520,12 @@
   }
 
   function onMenuClickMessage(data) {
+    dbg(
+      'menu click itemIndex=' + data.itemIndex +
+        ' itemCount=' + data.itemCount +
+        ' isLast=' + data.isLast +
+        ' videoId=' + (typeof data.videoId === 'string' ? data.videoId : 'null'),
+    );
     noticeVideoId(typeof data.videoId === 'string' ? data.videoId : null);
     if (currentVideoId() === null) {
       return;
@@ -351,15 +546,20 @@
   }
 
   function onNavigateMessage(data) {
+    dbg(
+      'navigate ' + String(data.kind) +
+        ' videoId=' + (typeof data.videoId === 'string' ? data.videoId : 'null'),
+    );
     if (data.kind === 'start') {
-      stopPolling();
+      stopPolling('navigate-start');
       stopConfirm();
       stopUserChoiceTimer();
+      clearProbes();
       return;
     }
     const changed = noticeVideoId(typeof data.videoId === 'string' ? data.videoId : null);
     if (changed && currentVideoId() !== null) {
-      startPolling();
+      startPolling('navigate-finish');
     }
   }
 
@@ -376,10 +576,11 @@
         if (typeof data.nonce === 'string' && data.nonce !== '') {
           nonce = data.nonce;
         }
+        pushDebugStateToMain();
         // Requests sent before the nonce was known are dropped by the main
         // world, so (re)start polling now that requests can be accepted.
         if (currentVideoId() !== null && lastSnapshot === null) {
-          startPolling();
+          startPolling('main-ready');
         }
         return;
       }
@@ -394,6 +595,8 @@
         onMenuClickMessage(data);
       } else if (data.type === NAVIGATE_TYPE) {
         onNavigateMessage(data);
+      } else if (data.type === PROBE_TYPE) {
+        onProbeMessage(data);
       }
     } catch (error) {
       warn('message handler failed: ' + errorText(error));
@@ -409,7 +612,7 @@
         }
       } else if (urlId !== lastHandledVideoId) {
         resetForVideo(urlId);
-        startPolling();
+        startPolling('watchdog');
       }
     } catch (error) {
       warn('url watchdog failed: ' + errorText(error));
@@ -427,7 +630,45 @@
     }
   }
 
-  function onSettingsChanged() {
+  async function readDebugAtStartup() {
+    try {
+      if (chrome.storage && chrome.storage.local) {
+        const stored = await chrome.storage.local.get(DEBUG_KEY);
+        debugOn = Boolean(stored && stored[DEBUG_KEY] === true);
+      }
+    } catch (error) {
+      warn('debug read failed: ' + errorText(error));
+      debugOn = false;
+    } finally {
+      debugReadDone = true;
+      flushDebugQueue();
+      pushDebugStateToMain();
+    }
+  }
+
+  function formatSettingValue(value) {
+    if (value === undefined) {
+      return 'undefined';
+    }
+    try {
+      return JSON.stringify(value);
+    } catch (error) {
+      return String(value);
+    }
+  }
+
+  function onSettingsChanged(changes) {
+    const change =
+      changes && typeof changes === 'object' ? changes[SETTINGS_KEY] : undefined;
+    const newValue =
+      change && typeof change === 'object' && !Array.isArray(change) ? change.newValue : undefined;
+    const settings =
+      newValue && typeof newValue === 'object' && !Array.isArray(newValue) ? newValue : {};
+    dbg(
+      'settings changed enabled=' + formatSettingValue(settings.enabled) +
+        ' preferredQuality=' + formatSettingValue(settings.preferredQuality) +
+        ' dataSaver=' + formatSettingValue(settings.dataSaver),
+    );
     if (currentVideoId() === null) {
       return;
     }
@@ -448,7 +689,7 @@
         !polling &&
         currentVideoId() !== null
       ) {
-        startPolling();
+        startPolling('settings-retry');
       }
     });
   }
@@ -459,8 +700,15 @@
         if (areaName !== 'local') {
           return;
         }
-        if (changes && Object.prototype.hasOwnProperty.call(changes, SETTINGS_KEY)) {
-          onSettingsChanged();
+        if (!changes) {
+          return;
+        }
+        if (Object.prototype.hasOwnProperty.call(changes, DEBUG_KEY)) {
+          const change = changes[DEBUG_KEY];
+          setDebugEnabled(Boolean(change && change.newValue === true));
+        }
+        if (Object.prototype.hasOwnProperty.call(changes, SETTINGS_KEY)) {
+          onSettingsChanged(changes);
         }
       });
     }
@@ -469,14 +717,20 @@
   }
 
   void readSettingsQuietly();
+  void readDebugAtStartup();
 
   const initialVideoId = currentVideoId();
   if (initialVideoId !== null) {
     resetForVideo(initialVideoId);
   }
+  dbg(
+    'page start readyState=' + document.readyState +
+      ' videoId=' + (initialVideoId || 'null') +
+      ' hasPlayer=' + (document.querySelector('#movie_player') !== null),
+  );
   postToMain({ type: REQUEST_READY_TYPE });
   if (initialVideoId !== null) {
-    startPolling();
+    startPolling('init');
   }
   checkUrlWatchdog();
 })();

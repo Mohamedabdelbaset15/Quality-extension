@@ -9,7 +9,9 @@
  *   and the pure evaluate() function returns { state, decision }.
  *
  * The message listener is registered synchronously at top level.
- * Nothing is logged except one-line warnings on failure.
+ * Nothing is logged except one-line warnings on failure, unless the
+ * opt-in `vqc:debug` storage key is true (diagnostics only; the key is
+ * read per evaluate message and never seeded).
  */
 
 import {
@@ -21,7 +23,7 @@ import {
 import { evaluate } from '../platforms/youtube/youtube-logic.js';
 
 const LOG_PREFIX = '[Video Quality Controller]';
-const DEBUG = false;
+const DEBUG_KEY = 'vqc:debug';
 
 function warn(message) {
   try {
@@ -31,9 +33,19 @@ function warn(message) {
   }
 }
 
-function debug(message) {
-  if (DEBUG) {
-    warn(message);
+/**
+ * Read the opt-in debug flag for this message (absent = off).
+ * The millisecond offset is relative to worker start; a worker has no
+ * page-load time of its own.
+ * @returns {Promise<boolean>}
+ */
+async function isDebugOn() {
+  try {
+    const stored = await chrome.storage.local.get(DEBUG_KEY);
+    return Boolean(stored && stored[DEBUG_KEY] === true);
+  } catch (error) {
+    warn(`debug read failed: ${error && error.message ? error.message : String(error)}`);
+    return false;
   }
 }
 
@@ -111,8 +123,29 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     (async () => {
       try {
         const settings = await readSettings();
+        const debugOn = await isDebugOn();
         const result = evaluate(message.state ?? null, message.input ?? {}, settings);
-        debug(`evaluate decision: ${JSON.stringify(result.decision)}`);
+        if (debugOn) {
+          const decision = result.decision ?? {};
+          const input = message.input ?? {};
+          const videoId =
+            (typeof input.videoKey === 'string' && input.videoKey) ||
+            (result.state && result.state.videoKey) ||
+            null;
+          try {
+            console.log(
+              `[VQC-YT] +${Math.floor(performance.now())} sw decision` +
+                ` reason=${decision.reason} apply=${decision.apply}` +
+                ` token=${decision.token} height=${decision.height}` +
+                ` overrideActive=${decision.overrideActive}` +
+                ` userChoiceDeadline=${decision.userChoiceDeadline}` +
+                ` input=${typeof input.type === 'string' ? input.type : 'null'}` +
+                ` videoId=${videoId}`,
+            );
+          } catch {
+            // Console unavailable; nothing else can be done.
+          }
+        }
         sendResponse({ state: result.state, decision: result.decision });
       } catch (error) {
         warn(`evaluate failed: ${error && error.message ? error.message : String(error)}`);

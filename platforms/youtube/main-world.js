@@ -11,12 +11,12 @@
  *
  * Every incoming message is checked for source === window and, once the
  * per-page nonce is known, for the nonce. Nothing is logged except
- * one-line warnings on failure.
+ * one-line warnings on failure, unless the isolated script reports the
+ * opt-in debug flag as on (diagnostics only).
  */
 (() => {
   'use strict';
 
-  const DEBUG = false;
   const PREFIX = '[VQC-YT]';
   const READY_TYPE = 'vqc-yt-main-ready';
   const REQUEST_READY_TYPE = 'vqc-yt-request-ready';
@@ -26,12 +26,19 @@
   const QUALITY_EVENT_TYPE = 'vqc-yt-quality-event';
   const MENU_CLICK_TYPE = 'vqc-yt-menu-click';
   const NAVIGATE_TYPE = 'vqc-yt-navigate';
+  const DEBUG_STATE_TYPE = 'vqc-yt-debug-state';
+  const REQUEST_PROBE_TYPE = 'vqc-yt-request-probe';
+  const PROBE_TYPE = 'vqc-yt-probe';
 
   const nonce = String(Date.now()) + '-' + String(Math.random()).slice(2);
 
   let player = null;
   let boundPlayer = null;
   let warnedSubscribe = false;
+
+  let mainDebugKnown = false;
+  let mainDebugOn = false;
+  const mainDebugQueue = [];
 
   function warn(message) {
     try {
@@ -41,9 +48,36 @@
     }
   }
 
-  function debug(message) {
-    if (DEBUG) {
-      warn(message);
+  // Opt-in debug logging (diagnostics only). Lines produced before the
+  // isolated script reports the flag are buffered and flushed only if
+  // debug turns out to be on; they are discarded otherwise.
+  function dbgMain(message) {
+    const line = PREFIX + ' +' + Math.floor(performance.now()) + ' main ' + message;
+    if (mainDebugOn) {
+      try {
+        console.log(line);
+      } catch (error) {
+        // Console unavailable; nothing else can be done.
+      }
+    } else if (!mainDebugKnown && mainDebugQueue.length < 50) {
+      mainDebugQueue.push(line);
+    }
+  }
+
+  function setMainDebug(enabled) {
+    mainDebugKnown = true;
+    mainDebugOn = enabled === true;
+    if (mainDebugOn) {
+      while (mainDebugQueue.length > 0) {
+        const line = mainDebugQueue.shift();
+        try {
+          console.log(line);
+        } catch (error) {
+          // Console unavailable; nothing else can be done.
+        }
+      }
+    } else {
+      mainDebugQueue.length = 0;
     }
   }
 
@@ -151,7 +185,6 @@
     }
     try {
       target.addEventListener('onPlaybackQualityChange', onQualityChange);
-      debug('subscribed onPlaybackQualityChange');
     } catch (error) {
       warn('subscribe onPlaybackQualityChange failed: ' + errorText(error));
     }
@@ -205,25 +238,68 @@
       return;
     }
     if (videoId !== null && videoId !== undefined && videoId !== currentVideoId()) {
-      debug('apply skipped for stale video ' + String(videoId));
+      dbgMain('apply result token=' + token + ' skipped=stale-video');
       return;
     }
     const target = ensurePlayer();
     if (!target) {
       warn('apply skipped: player not found');
+      dbgMain(
+        'apply result token=' + token +
+          ' player=false rangeExists=false singleExists=false threw=false',
+      );
       return;
     }
+    const rangeExists = typeof target.setPlaybackQualityRange === 'function';
+    const singleExists = typeof target.setPlaybackQuality === 'function';
+    let threw = false;
     try {
-      if (typeof target.setPlaybackQualityRange === 'function') {
+      if (rangeExists) {
         target.setPlaybackQualityRange(token, token);
       }
-      if (typeof target.setPlaybackQuality === 'function') {
+      if (singleExists) {
         target.setPlaybackQuality(token);
       }
-      debug('applied ' + token);
     } catch (error) {
+      threw = true;
       warn('apply ' + token + ' failed: ' + errorText(error));
     }
+    dbgMain(
+      'apply result token=' + token +
+        ' player=true rangeExists=' + rangeExists +
+        ' singleExists=' + singleExists +
+        ' threw=' + threw,
+    );
+  }
+
+  // Read-only probe reply (debug diagnostics): current quality and levels
+  // only. Never applies anything.
+  function readProbe(data) {
+    let levels = [];
+    let currentQuality = null;
+    const target = ensurePlayer();
+    if (target && isWatchPage()) {
+      const levelsResult = callPlayer('getAvailableQualityLevels', []);
+      if (levelsResult && Array.isArray(levelsResult.value)) {
+        levels = levelsResult.value.slice();
+      }
+      const qualityResult = callPlayer('getPlaybackQuality', []);
+      if (qualityResult && typeof qualityResult.value === 'string') {
+        currentQuality = qualityResult.value;
+      }
+      bindPlayerEvents();
+    }
+    post({
+      type: PROBE_TYPE,
+      nonce,
+      probeId: data && typeof data === 'object' ? data.probeId : null,
+      appliedToken: data && typeof data === 'object' ? data.appliedToken : null,
+      delayMs: data && typeof data === 'object' ? data.delayMs : null,
+      videoId: currentVideoId(),
+      currentQuality,
+      levels,
+      ts: Date.now(),
+    });
   }
 
   function onMenuClick(event) {
@@ -285,10 +361,14 @@
       if (data.nonce !== nonce) {
         return;
       }
-      if (data.type === REQUEST_SNAPSHOT_TYPE) {
+      if (data.type === DEBUG_STATE_TYPE) {
+        setMainDebug(data.enabled === true);
+      } else if (data.type === REQUEST_SNAPSHOT_TYPE) {
         readSnapshot(data.reason);
       } else if (data.type === APPLY_TYPE) {
         applyToken(data.token, data.videoId);
+      } else if (data.type === REQUEST_PROBE_TYPE) {
+        readProbe(data);
       }
     } catch (error) {
       warn('message handler failed: ' + errorText(error));
@@ -300,6 +380,11 @@
   window.addEventListener('yt-navigate-finish', () => forwardNavigate('finish'), true);
   window.addEventListener('yt-page-data-updated', () => forwardNavigate('page-data'), true);
 
+  dbgMain(
+    'page start readyState=' + document.readyState +
+      ' videoId=' + (currentVideoId() || 'null') +
+      ' hasPlayer=' + (document.querySelector('#movie_player') !== null),
+  );
   post({ type: READY_TYPE, nonce });
   pollForPlayer();
 })();
