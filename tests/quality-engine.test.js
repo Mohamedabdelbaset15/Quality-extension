@@ -16,6 +16,7 @@ let resolveFallback;
 let isPlainObject;
 let DEFAULT_SETTINGS;
 let registerManualOverrideTests;
+let registerYoutubeLogicTests;
 let initializationError = null;
 
 try {
@@ -24,6 +25,7 @@ try {
   ({ isPlainObject } = await import('../shared/utils.js'));
   ({ DEFAULT_SETTINGS } = await import('../shared/constants.js'));
   ({ registerManualOverrideTests } = await import('./manual-override.test.js'));
+  ({ registerYoutubeLogicTests } = await import('./youtube-logic.test.js'));
 } catch (error) {
   initializationError = error;
 }
@@ -1195,6 +1197,12 @@ test('metadata merge keeps direct properties ahead of nested metadata', () => {
 
 if (!initializationError) {
   registerManualOverrideTests({
+    test,
+    assert,
+    assertEqual,
+    assertDeepEqual,
+  });
+  registerYoutubeLogicTests({
     test,
     assert,
     assertEqual,

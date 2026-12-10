@@ -3,12 +3,14 @@
 A browser extension for unified video quality control across **YouTube**,
 **Facebook**, and **X (Twitter)**.
 
-> **Development status: v0.2.1 — quality engine hardened.**
-> The quality selection and fallback logic is implemented as pure JavaScript and
-> covered by browser tests. Platform integration is **not** implemented, so the
-> extension still does not change video quality on any website.
+> **Development status: v0.4.0 — YouTube adapter (watch pages only).**
+> The quality selection, fallback, and manual-override logic are implemented
+> as pure JavaScript and covered by browser tests. A YouTube adapter now
+> applies the popup setting to `youtube.com/watch` pages. Facebook and X are
+> not implemented, and non-watch YouTube pages (Shorts, home, channel, live
+> UIs) are out of scope and untested.
 >
-> `manifest.json` and `EXTENSION_VERSION` now report `0.2.1`, matching this
+> `manifest.json` and `EXTENSION_VERSION` now report `0.4.0`, matching this
 > release.
 
 ## Why
@@ -26,9 +28,9 @@ experience:
 - respect a manual change made by the user for the current video;
 - resume automatic control when a new video starts.
 
-The selection, fallback, and pure manual-override logic exist now. Platform
-detection, injection, player control, settings UI, and manual-override
-integration do not.
+The selection, fallback, pure manual-override, settings UI, and YouTube
+watch-page adapter exist now. Facebook and X adapters do not, and YouTube
+integration is limited to `watch?v=...` pages.
 
 ## Technology
 
@@ -42,8 +44,9 @@ integration do not.
 | Targets | Chrome and Microsoft Edge (Chromium) |
 
 No external libraries, no backend, no analytics, no tracking, no remote code.
-The only declared permission is `storage`; there are no host permissions and
-no content scripts yet.
+The only declared permission is `storage`. There are narrowly scoped content
+scripts on `https://www.youtube.com/*` (both worlds act only on watch pages);
+no `host_permissions` are declared.
 
 ## File structure
 
@@ -57,10 +60,10 @@ video_quality_controller/
 ├── popup/
 │   ├── popup.html             # Extension popup markup
 │   ├── popup.css              # Popup styling (light/dark aware)
-│   └── popup.js               # Version, worker, storage status
+│   └── popup.js               # Settings controls + version display
 │
 ├── background/
-│   └── service-worker.js      # Loads, seeds defaults, answers a ping
+│   └── service-worker.js      # Seeds defaults; stateless evaluate host
 │
 ├── core/
 │   ├── quality-engine.js      # Implemented: selection entry point
@@ -69,7 +72,11 @@ video_quality_controller/
 │   └── manual-override.js     # Implemented: pure per-video override logic
 │
 ├── platforms/
-│   ├── youtube/adapter.js     # Planned: YouTube integration
+│   ├── youtube/
+│   │   ├── youtube-logic.js   # Implemented: pure tokens/classify/override/evaluate
+│   │   ├── main-world.js      # Implemented: MAIN-world player bridge
+│   │   ├── content.js         # Implemented: isolated-world coordinator
+│   │   └── adapter.js         # Scaffold from earlier phases (unused)
 │   ├── facebook/adapter.js    # Planned: Facebook integration
 │   └── x/adapter.js           # Planned: X integration
 │
@@ -84,16 +91,16 @@ video_quality_controller/
 └── tests/
     ├── manual-test-plan.md    # Manual verification plan
     ├── manual-override.test.js   # Manual override test cases
+    ├── youtube-logic.test.js  # YouTube adapter logic test cases
     ├── quality-engine.test.html  # Browser test runner UI
-    └── quality-engine.test.js    # Engine + override test runner
+    └── quality-engine.test.js    # Engine + override + YouTube test runner
 ```
 
-`core/settings-manager.js` and all platform adapters are JavaScript scaffold
-modules. `core/manual-override.js` is a pure-logic module with no runtime
-integration yet. Nothing is referenced by the manifest and nothing is injected
-into pages.
+`core/settings-manager.js` remains a scaffold; the service worker reads and
+seeds settings directly. The YouTube files above are referenced by the
+manifest and injected on YouTube pages (acting only on watch pages).
 
-## Quality engine (v0.2.1)
+## Quality engine
 
 `core/quality-engine.js` exposes one function:
 
@@ -302,12 +309,14 @@ chrome-extension://EXTENSION_ID/tests/quality-engine.test.html
 3. Open the URL above in a new tab.
 4. The page shows total, passed, and failed counts, plus failure details.
 
-Expected result for the current suite: **68 tests, 68 passed, 0 failed**, with
-the banner “All 68 tests passed.” Results are also available in the console and
-in `window.__VQC_TEST_RESULTS__`.
+Expected result for the current suite: **68 existing tests + 36 new YouTube
+logic tests = 104 tests, 104 passed, 0 failed**, with the banner
+“All 104 tests passed.” Results are also available in the console and in
+`window.__VQC_TEST_RESULTS__`.
 
-The suite was executed in headless Chrome and Edge and produced 68/68 in both.
-Re-run it locally after any engine change; that is the authoritative check.
+The suite was executed in headless Chrome and Edge and produced 104/104 in
+both. Re-run it locally after any engine change; that is the authoritative
+check.
 
 Tests make no network requests and do not read or write extension storage.
 
@@ -337,47 +346,83 @@ Tests make no network requests and do not read or write extension storage.
 - Popup changes: close and reopen the popup.
 - Service worker changes: click the reload button on the extension card.
 - Manifest changes: reload the extension from the extensions page.
+- Content script changes: reload the extension, then reload the YouTube tab.
 - Core engine changes: reload the test page; no extension reload required.
+
+## YouTube adapter (v0.4.0)
+
+On `youtube.com/watch` pages only, three parts cooperate:
+
+1. **MAIN-world bridge** (`platforms/youtube/main-world.js`, classic script,
+   no decision logic): finds `#movie_player`, forwards raw snapshots,
+   `onPlaybackQualityChange` tokens, quality-menu clicks, and navigation
+   signals to the isolated script via `window.postMessage` (fixed types,
+   per-page nonce, source checked), and applies requested tokens with
+   `setPlaybackQualityRange(t, t)` then `setPlaybackQuality(t)`.
+2. **Isolated-world coordinator** (`platforms/youtube/content.js`, classic
+   script): owns per-tab state and timers, reads settings and listens for
+   changes, polls snapshots every 500 ms for up to 15 s until the derived
+   list exists (then confirms once more after 1500 ms), resets all per-video
+   state when the URL video id changes, and relays inputs to the service
+   worker.
+3. **Service worker + pure logic** (`background/service-worker.js` importing
+   `platforms/youtube/youtube-logic.js`): stateless; each message carries
+   `{state, input}` and returns `{state, decision}`. The pure module maps
+   tokens to heights, derives playable qualities, classifies events
+   (5000 ms window), interprets menu clicks (last item = Auto, otherwise a
+   5000 ms user-choice window), and reuses `core/manual-override.js` plus
+   `selectQuality` — always applying, never skipping because the current
+   quality already equals the target.
+
+The popup writes `enabled`, `preferredQuality` (Auto = `null` = do nothing),
+and `dataSaver` to the existing `vqc:settings` object. An explicit settings
+change clears the current video's manual override first, then applies
+immediately. While a manual override is active for a video, nothing is
+applied to that video.
 
 ## What works today
 
 - Manifest V3 loads cleanly in Chrome and Edge.
-- Popup displays the name, version, and live status of the service worker and
-  settings storage.
-- Service worker logs on install/startup, seeds the default settings object
-  once, and responds to a ping.
+- Popup edits enabled / preferred quality / data saver and shows the version.
+- Service worker seeds default settings once, answers a ping, and hosts the
+  stateless YouTube decision step.
 - Quality engine selects exact matches, applies the Data Saver fallback policy,
   handles Auto, and returns adapter-ready results.
 - Fallback engine normalises mixed input, removes duplicates, sorts levels, and
   resolves nearest levels.
-- 68 browser-based engine and manual-override tests pass in Chrome and Edge.
+- YouTube watch pages: the popup setting is applied per video, manual menu
+  choices are respected for that video only, and unavailable heights use the
+  existing fallback policy.
+- 104 browser-based tests (68 existing + 36 new YouTube logic) pass in Chrome
+  and Edge.
 
 ## What does not work yet
 
-- No platform detection, content scripts, or host permissions.
-- No YouTube, Facebook, or X integration.
-- No player control, so no video quality is changed on any site.
-- No platform manual-override detection or integration.
-- No settings UI or Data Saver toggle; the popup remains informational.
+- No Facebook or X integration.
+- YouTube support is limited to `watch?v=...` pages. Shorts, home, channel,
+  and live-specific UIs do nothing and are untested scope.
+- No restore-when-available wiring beyond the per-video override rules above.
 - No options page, no icons, no store package.
-- The engine is not yet wired to the popup or service worker.
 
 ## Privacy
 
-- Only the `storage` permission is requested.
-- No page content is read; the extension does not run on any website.
-- No network requests, telemetry, or third-party services.
-- Settings stay in the browser's local extension storage.
-- The quality engine is deterministic local logic and performs no I/O.
+- Only the `storage` permission is requested; no `host_permissions` are
+  declared. Content scripts match `https://www.youtube.com/*` and act only
+  on watch pages.
+- On those pages the content scripts read the player's quality state
+  (available levels, playable tokens, current quality, quality-change
+  events, and quality-menu clicks). Nothing leaves the device: there are no
+  network requests, telemetry, or third-party services, and settings stay in
+  the browser's local extension storage.
+- The decision logic is deterministic local logic and performs no I/O.
 
 ## Roadmap
 
 1. ~~Quality engine plus deterministic fallback engine.~~ Done in v0.2.1.
-2. Settings schema validation and an options UI.
-3. Platform detection with narrowly scoped host permissions.
-4. One adapter per platform behind a shared contract.
-5. Manual override handling and per-video session reset.
-6. Automated integration tests and store packaging.
+2. ~~Manual override core logic.~~ Done in v0.3.0.
+3. ~~Settings UI and YouTube watch-page adapter.~~ Done in v0.4.0.
+4. Facebook and X adapters behind a shared contract.
+5. Automated integration tests and store packaging.
 
 ## License
 

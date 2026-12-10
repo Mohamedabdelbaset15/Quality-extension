@@ -16,47 +16,40 @@
             <p class="subtitle">Unified video quality, one setting</p>
           </div>
         </div>
-        <span class="version" id="version">v0.1.0</span>
+        <span class="version" id="version">v0.4.0</span>
       </header>
 
-      <section class="card" aria-labelledby="status-heading">
-        <h2 class="card-title" id="status-heading">Status</h2>
+      <section class="card" aria-labelledby="controls-heading">
+        <h2 class="card-title" id="controls-heading">Quality control</h2>
 
-        <ul class="status-list">
-          <li class="status-row">
-            <span class="status-label">Extension</span>
-            <span class="status-value">
-              <span class="dot dot-ok" aria-hidden="true"></span>
-              Loaded
-            </span>
-          </li>
-          <li class="status-row">
-            <span class="status-label">Service worker</span>
-            <span class="status-value" id="worker-status">
-              <span class="dot dot-pending" aria-hidden="true"></span>
-              Checking…
-            </span>
-          </li>
-          <li class="status-row">
-            <span class="status-label">Settings storage</span>
-            <span class="status-value" id="storage-status">
-              <span class="dot dot-pending" aria-hidden="true"></span>
-              Checking…
-            </span>
-          </li>
-        </ul>
-      </section>
+        <label class="control-row">
+          <input type="checkbox" id="enabled" />
+          <span>Enabled</span>
+        </label>
 
-      <section class="card" aria-labelledby="engine-heading">
-        <h2 class="card-title" id="engine-heading">Quality control</h2>
-        <p class="notice">
-          The selection engine is implemented as a pure module, but it is not
-          connected to any site yet. No video quality is changed on any site.
-        </p>
-        <ul class="platform-list" id="platform-list" aria-label="Planned platforms"></ul>
+        <label class="control-field">
+          <span class="control-label">Preferred quality</span>
+          <select id="quality">
+            <option value="auto">Auto</option>
+            <option value="144">144p</option>
+            <option value="240">240p</option>
+            <option value="360">360p</option>
+            <option value="480">480p</option>
+            <option value="720">720p</option>
+            <option value="1080">1080p</option>
+          </select>
+        </label>
+
+        <label class="control-row">
+          <input type="checkbox" id="data-saver" />
+          <span>Data saver (prefer lower when preferred is unavailable)</span>
+        </label>
+
+        <p class="notice" id="save-status" role="status"></p>
       </section>
 
       <footer class="footer">
+        <p>YouTube only in this version · Facebook and X are not implemented yet</p>
         <p>Privacy first · No network requests · Storage permission only</p>
       </footer>
     </main>
