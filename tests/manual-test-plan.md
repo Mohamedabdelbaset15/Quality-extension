@@ -1,8 +1,9 @@
-# Manual Test Plan — v0.2.1
+# Manual Test Plan — v0.4.0
 
-Scope: verify the unpacked extension, its popup and service worker, and the
-quality/fallback engine through the browser test page. Player integration is
-not implemented and is not covered.
+Scope: verify the unpacked extension, its popup and service worker, the
+quality/fallback/manual-override engines through the browser test page, and
+the YouTube watch-page adapter (section 12). YouTube behaviour depends on the
+page and account; record what you actually observe.
 
 Record each run with: browser name and version, OS, date, tester, result.
 
@@ -10,7 +11,7 @@ Record each run with: browser name and version, OS, date, tester, result.
 
 - Project folder exists at `C:\dev\projects\video_quality_controller` and
   contains `manifest.json` at its root.
-- The branch under test is `feature/VQC-005-manual-override-v0.3.0`.
+- The branch under test is `feature/VQC-006-youtube-adapter`.
 - No other copy of the extension is loaded with the same name.
 - Browser developer mode is available.
 
@@ -20,9 +21,9 @@ Record each run with: browser name and version, OS, date, tester, result.
 | --- | --- | --- |
 | 2.1 | Open `manifest.json` in an editor or JSON validator | Valid JSON, no trailing commas or comments |
 | 2.2 | Confirm `manifest_version` | `3` |
-| 2.3 | Confirm `name` and `version` | `Video Quality Controller`, `0.2.1` |
+| 2.3 | Confirm `name` and `version` | `Video Quality Controller`, `0.4.0` |
 | 2.4 | Confirm `permissions` | Exactly `["storage"]` |
-| 2.5 | Confirm there is no `host_permissions`, `content_scripts`, or `<all_urls>` | Absent |
+| 2.5 | Confirm `content_scripts` | Two entries, both matching only `https://www.youtube.com/*`; MAIN-world entry has `"world": "MAIN"` and `run_at: document_start`. No `host_permissions`, no `web_accessible_resources`, no `<all_urls>` |
 | 2.6 | Confirm `action.default_popup` and `background.service_worker` paths exist on disk | `popup/popup.html`, `background/service-worker.js` |
 | 2.7 | Confirm the manifest references no icons or other missing files | No `icons` / `default_icon` entries |
 
@@ -33,10 +34,10 @@ Record each run with: browser name and version, OS, date, tester, result.
 | 3.1 | Open `chrome://extensions`, enable Developer mode | Toggle is on |
 | 3.2 | Click **Load unpacked** and select the project root | Extension card appears |
 | 3.3 | Inspect the card | No red "Errors" button, no missing-file warnings |
-| 3.4 | Confirm the name and version | "Video Quality Controller", 0.2.1 |
+| 3.4 | Confirm the name and version | "Video Quality Controller", 0.4.0 |
 | 3.5 | Note the extension **ID** | A 32-character ID; needed for section 5 |
-| 3.6 | Open the service worker console via **Inspect views: service worker** | Log line `[Video Quality Controller] service worker loaded` |
-| 3.7 | Reload the extension and reopen the worker console | Install log appears with reason `install` (first run) or `update` |
+| 3.6 | Open the service worker console via **Inspect views: service worker** | No startup log (warnings only, on failure) |
+| 3.7 | Reload the extension and reopen the worker console | No errors; ping from the popup still works |
 
 ## 4. Load unpacked — Microsoft Edge
 
@@ -55,15 +56,15 @@ Run this section once in Chrome and once in Edge.
 | # | Step | Expected |
 | --- | --- | --- |
 | 5.1 | Open `chrome-extension://EXTENSION_ID/tests/quality-engine.test.html` (the same scheme in Edge, using the Edge card's ID) | Page titled "Quality Engine Tests — Video Quality Controller" |
-| 5.2 | Read the three summary cards | Tests = 68, Passed = 68, Failed = 0 |
-| 5.3 | Read the status banner | "All 68 tests passed." |
-| 5.4 | Inspect the results list | 68 rows, each marked PASS |
+| 5.2 | Read the three summary cards | Tests = 104, Passed = 104, Failed = 0 |
+| 5.3 | Read the status banner | "All 104 tests passed." |
+| 5.4 | Inspect the results list | 104 rows, each marked PASS |
 | 5.5 | Confirm the failure section | Hidden; no failure details shown |
-| 5.6 | Open DevTools → Console | Log `[VQC tests] 68/68 passed`; no errors |
-| 5.7 | In the console run `window.__VQC_TEST_RESULTS__` | Object with `total: 68`, `passed: 68`, `failed: 0` |
+| 5.6 | Open DevTools → Console | Log `[VQC tests] 104/104 passed`; no errors |
+| 5.7 | In the console run `window.__VQC_TEST_RESULTS__` | Object with `total: 104`, `passed: 104`, `failed: 0` |
 | 5.8 | DevTools → Network while reloading the page | Only local extension files; no external requests |
-| 5.9 | Reload the page | Same 68/68 result |
-| 5.10 | Repeat 5.1–5.9 in the other browser | Identical 68/68 result |
+| 5.9 | Reload the page | Same 104/104 result |
+| 5.10 | Repeat 5.1–5.9 in the other browser | Identical 104/104 result |
 
 If the suite grows later, expect the displayed total to match the number of
 registered tests; the pass/fail rule stays "0 failed". Do not edit the expected
@@ -74,12 +75,12 @@ count without adding or removing tests.
 | # | Check | Expected |
 | --- | --- | --- |
 | 6.1 | Toolbar icon opens the popup | 340px panel, no layout overflow |
-| 6.2 | Header | Title "Video Quality Controller", version badge `v0.2.1` |
-| 6.3 | Extension row | Green dot, "Loaded" |
-| 6.4 | Service worker row | Green dot, "Active" (allow a moment after reload) |
-| 6.5 | Settings storage row | Green dot, "Ready" after the install handler has run |
-| 6.6 | Quality control section | States that the engine is a pure module not connected to any site; no controls, sliders, or toggles |
-| 6.7 | Platform chips | YouTube, Facebook, X (Twitter) |
+| 6.2 | Header | Title "Video Quality Controller", version badge `v0.4.0` |
+| 6.3 | Enabled checkbox | Checked by default; unchecking disables the quality controls and saves |
+| 6.4 | Preferred quality select | Options Auto, 144p, 240p, 360p, 480p, 720p, 1080p; Auto by default; changing it saves |
+| 6.5 | Data saver checkbox | Checked by default; changing it saves |
+| 6.6 | Quality control section | The three controls above; no platform chips or status rows |
+| 6.7 | Footer | YouTube-only note plus privacy line present |
 | 6.8 | Footer | Privacy line present |
 | 6.9 | Switch OS theme to dark, reopen popup | Dark palette applied, text readable |
 | 6.10 | Open DevTools on the popup | No console errors |
@@ -89,10 +90,10 @@ count without adding or removing tests.
 | # | Step | Expected |
 | --- | --- | --- |
 | 7.1 | In the worker console run `chrome.storage.local.get(null)` | Object contains the `vqc:settings` key |
-| 7.2 | Inspect `vqc:settings` | `{ preferredQuality: null, dataSaver: true }` |
-| 7.3 | Change a stored value, then reload the extension | Custom value is preserved (defaults are only seeded when missing) |
-| 7.4 | In the worker console run `chrome.runtime.getManifest().version` | `"0.2.1"` |
-| 7.5 | Stop the worker (or wait for idle) and reopen the popup | Worker row shows "Active"; ping wakes the worker |
+| 7.2 | Inspect `vqc:settings` | `{ enabled: true, preferredQuality: null, dataSaver: true }` |
+| 7.3 | Change a stored value, then reload the extension | Custom value is preserved (defaults are only seeded/backfilled when missing) |
+| 7.4 | In the worker console run `chrome.runtime.getManifest().version` | `"0.4.0"` |
+| 7.5 | Stop the worker (or wait for idle) and reopen the popup | Popup loads controls; ping wakes the worker |
 
 ## 8. Engine behaviour spot checks (optional, read-only)
 
@@ -115,30 +116,57 @@ page (module scope is not global, so prefer adding a test case instead).
 
 | # | Check | Expected |
 | --- | --- | --- |
-| 9.1 | Open YouTube, Facebook, or X | Extension does not inject, modify, or log on the page |
+| 9.1 | Open Facebook or X, and YouTube non-watch pages (Shorts, home, channel) | Extension does nothing there; on `watch?v=...` pages it may apply the popup setting (section 12) |
 | 9.2 | DevTools → Network while using the popup | No outbound requests from the extension |
-| 9.3 | `chrome://extensions` → Details | Site access shows no host permissions granted |
+| 9.3 | `chrome://extensions` → Details | Site access shows no host permissions granted (content-script matches are not host permissions) |
 | 9.4 | Load the parent folder `C:\dev\projects` by mistake | Browser rejects it: no manifest at that level |
 | 9.5 | Search the project for `video_quality_controller\video_quality_controller` | No nested duplicate folder |
 | 9.6 | Open the test page while the extension is unloaded | Browser blocks the URL; this is expected, not a test failure |
 
 ## 10. Known limitations (expected, not defects)
 
-- No quality switching on any website; player integration is not implemented.
-- No manual override, settings UI, or Data Saver toggle.
-- `manifest.json` reports version 0.2.1 for this release.
+- YouTube support covers `watch?v=...` pages only. Shorts, home, channel, and
+  live-specific UIs are out of scope and untested. Facebook and X are not
+  implemented.
+- `manifest.json` reports version 0.4.0 for this release.
 - No icons, so the default toolbar icon is used.
-- Popup shows "Defaults not seeded yet" only if opened before the install
-  handler finishes; reopening resolves it.
 
 ## 11. Sign-off checklist
 
 - [ ] Manifest valid and complete; permissions unchanged (`storage` only)
 - [ ] Loads unpacked in Chrome
 - [ ] Loads unpacked in Edge
-- [ ] Automated engine suite: 68/68 in Chrome
-- [ ] Automated engine suite: 68/68 in Edge
+- [ ] Automated engine suite: 104/104 in Chrome
+- [ ] Automated engine suite: 104/104 in Edge
 - [ ] Popup renders correctly in light and dark mode
 - [ ] Service worker loads and responds
 - [ ] Default settings seeded once
-- [ ] No host permissions, no page injection, no network requests
+- [ ] No host permissions, no network requests
+- [ ] YouTube manual checks (section 12) recorded with observations
+
+## 12. YouTube manual checks (VQC-006)
+
+Prerequisites: extension loaded unpacked and enabled, popup set to Enabled
+with data saver on, DevTools open on the service worker to spot warnings.
+Record what you actually observe, including browser version and whether any
+rebuffering or stall was visible. Quality may take several seconds to apply;
+waiting is expected.
+
+| # | Step | Expected observation |
+| --- | --- | --- |
+| 12.1 | Set preferred quality to 720 in the popup while a video that offers 720p plays | Within seconds the video switches and the gear menu shows 720 fixed (not Auto) |
+| 12.2 | Click another video (with 720p) without reloading the page | 720 is applied again for the new video |
+| 12.3 | Pick 480 in the player gear menu on that video | Extension does not fight it; the video stays at the manually chosen quality |
+| 12.4 | Click the next video | 720 is applied again (manual choice was per-video only) |
+| 12.5 | On a video where you made a manual choice, change the popup quality to 360 | 360 is applied (explicit settings change clears the manual override) |
+| 12.6 | Set preferred quality to 1080 on a video that has no 1080 (data saver on) | Nearest lower available quality is applied |
+
+Notes:
+
+- Choosing Auto in the player gear menu (last menu item) should also stop the
+  extension from applying to that video until the next video or a settings
+  change.
+- Shorts, home, channel, and live-specific pages are out of scope: the
+  extension should do nothing there.
+- If a check fails, note the video, the steps, and any service-worker
+  warnings before retrying.

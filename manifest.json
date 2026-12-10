@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Video Quality Controller",
-  "version": "0.2.1",
-  "description": "Privacy-first local quality-selection engine for YouTube, Facebook and X. Platform integration not implemented yet.",
+  "version": "0.4.0",
+  "description": "Privacy-first local quality control for YouTube. Facebook and X are not implemented yet.",
   "action": {
     "default_title": "Video Quality Controller",
     "default_popup": "popup/popup.html"
@@ -13,5 +13,26 @@
   },
   "permissions": [
     "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "platforms/youtube/main-world.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*"
+      ],
+      "js": [
+        "platforms/youtube/content.js"
+      ],
+      "run_at": "document_start"
+    }
   ]
 }

@@ -211,3 +211,37 @@ body {
 .footer p {
   margin: 0;
 }
+
+.control-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.control-row input {
+  margin-top: 2px;
+}
+
+.control-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+}
+
+.control-label {
+  font-weight: 550;
+}
+
+.control-field select {
+  min-width: 110px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}

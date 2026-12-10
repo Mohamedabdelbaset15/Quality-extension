@@ -1,101 +1,94 @@
 /**
  * Popup controller.
  *
- * Reads real runtime information only:
- * - version from the manifest;
- * - service worker liveness through a ping message;
- * - settings storage accessibility and the seeded default settings.
- *
- * It exposes no quality controls, because the quality engine does not exist yet.
+ * Exposes the three settings controls (enabled, preferred quality,
+ * data saver) backed by the existing `vqc:settings` storage object.
+ * The version shown is EXTENSION_VERSION from shared constants.
  */
 
 import {
   EXTENSION_NAME,
-  PLATFORM_IDS,
+  EXTENSION_VERSION,
+  DEFAULT_SETTINGS,
   STORAGE_KEYS,
-  MESSAGE_TYPES,
 } from '../shared/constants.js';
-
-const PLATFORM_LABELS = Object.freeze({
-  youtube: 'YouTube',
-  facebook: 'Facebook',
-  x: 'X (Twitter)',
-});
 
 const elements = {
   version: document.getElementById('version'),
-  workerStatus: document.getElementById('worker-status'),
-  storageStatus: document.getElementById('storage-status'),
-  platformList: document.getElementById('platform-list'),
+  enabled: document.getElementById('enabled'),
+  quality: document.getElementById('quality'),
+  dataSaver: document.getElementById('data-saver'),
+  saveStatus: document.getElementById('save-status'),
 };
 
-/**
- * Replace a status row's content with a coloured dot and a label.
- * @param {HTMLElement} container
- * @param {'ok'|'pending'|'error'} state
- * @param {string} text
- */
-function setStatus(container, state, text) {
-  const dot = document.createElement('span');
-  dot.className = `dot dot-${state}`;
-  dot.setAttribute('aria-hidden', 'true');
+/** @type {{enabled: boolean, preferredQuality: unknown, dataSaver: boolean}} */
+let currentSettings = { ...DEFAULT_SETTINGS };
 
-  container.replaceChildren(dot, document.createTextNode(text));
+function preferredToSelectValue(preferredQuality) {
+  if (preferredQuality === null || preferredQuality === undefined) {
+    return 'auto';
+  }
+  if (typeof preferredQuality === 'string' && preferredQuality.trim().toLowerCase() === 'auto') {
+    return 'auto';
+  }
+  const text = String(preferredQuality).trim().toLowerCase().replace(/p(\d+)?$/, '');
+  return ['', 'auto'].includes(text) ? 'auto' : text;
 }
 
-/** Render the planned platform list from shared constants. */
-function renderPlatforms() {
-  const items = PLATFORM_IDS.map((id) => {
-    const item = document.createElement('li');
-    item.textContent = PLATFORM_LABELS[id] ?? id;
-    return item;
-  });
-
-  elements.platformList.replaceChildren(...items);
+function renderControls() {
+  elements.enabled.checked = currentSettings.enabled !== false;
+  elements.dataSaver.checked = typeof currentSettings.dataSaver === 'boolean'
+    ? currentSettings.dataSaver
+    : true;
+  elements.quality.value = preferredToSelectValue(currentSettings.preferredQuality);
+  const disabled = !elements.enabled.checked;
+  elements.quality.disabled = disabled;
+  elements.dataSaver.disabled = disabled;
 }
 
-/** Ask the service worker whether it is alive. */
-async function checkServiceWorker() {
+async function saveSettings() {
+  const preferred = elements.quality.value;
+  currentSettings = {
+    enabled: elements.enabled.checked,
+    preferredQuality: preferred === 'auto' ? null : Number(preferred),
+    dataSaver: elements.dataSaver.checked,
+  };
+  renderControls();
   try {
-    const response = await chrome.runtime.sendMessage({ type: MESSAGE_TYPES.PING });
-
-    if (response?.ok && response.worker === 'active') {
-      setStatus(elements.workerStatus, 'ok', 'Active');
-      return;
-    }
-
-    setStatus(elements.workerStatus, 'error', 'Unexpected response');
+    await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: { ...currentSettings } });
+    elements.saveStatus.textContent = 'Saved.';
   } catch {
-    setStatus(elements.workerStatus, 'error', 'Not reachable');
+    elements.saveStatus.textContent = 'Could not save settings.';
   }
 }
 
-/** Confirm storage works and default settings were seeded on install. */
-async function checkStorage() {
+async function loadSettings() {
   try {
     const stored = await chrome.storage.local.get(STORAGE_KEYS.SETTINGS);
-    const settings = stored[STORAGE_KEYS.SETTINGS];
-
-    if (settings === undefined) {
-      setStatus(elements.storageStatus, 'pending', 'Defaults not seeded yet');
-      return;
+    const value = stored ? stored[STORAGE_KEYS.SETTINGS] : undefined;
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      currentSettings = {
+        enabled: value.enabled !== false,
+        preferredQuality:
+          value.preferredQuality === undefined ? null : value.preferredQuality,
+        dataSaver: typeof value.dataSaver === 'boolean' ? value.dataSaver : true,
+      };
     }
-
-    setStatus(elements.storageStatus, 'ok', 'Ready');
   } catch {
-    setStatus(elements.storageStatus, 'error', 'Unavailable');
+    elements.saveStatus.textContent = 'Could not load settings; defaults shown.';
   }
+  renderControls();
 }
 
 function init() {
-  const manifest = chrome.runtime.getManifest();
-
   document.title = EXTENSION_NAME;
-  elements.version.textContent = `v${manifest.version}`;
+  elements.version.textContent = `v${EXTENSION_VERSION}`;
 
-  renderPlatforms();
-  void checkServiceWorker();
-  void checkStorage();
+  renderControls();
+  elements.enabled.addEventListener('change', () => { void saveSettings(); });
+  elements.quality.addEventListener('change', () => { void saveSettings(); });
+  elements.dataSaver.addEventListener('change', () => { void saveSettings(); });
+  void loadSettings();
 }
 
 init();
