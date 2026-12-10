@@ -170,3 +170,34 @@ Notes:
   extension should do nothing there.
 - If a check fails, note the video, the steps, and any service-worker
   warnings before retrying.
+
+## 13. Debug mode (opt-in diagnostics)
+
+Debug mode only adds console logging; it does not change any decision. It is
+off by default (storage key absent) and has no popup control.
+
+- **Enable** from the service worker console
+  (`chrome://extensions` → Inspect views: service worker):
+
+  ```js
+  chrome.storage.local.set({'vqc:debug': true})
+  ```
+
+- **Disable** the same way with `false`:
+
+  ```js
+  chrome.storage.local.set({'vqc:debug': false})
+  ```
+
+- **Find the logs:** DevTools Console on the YouTube tab (isolated + main
+  lines) and in the service worker console (`sw` lines); filter by `VQC-YT`.
+  Lines look like `[VQC-YT] +1234 iso decision reason=...`. The `sw` offset
+  is relative to worker start.
+- **Save them:** right-click in the Console → Save as… (or copy the filtered
+  lines into a text file) for the page console and the service worker
+  console separately.
+- After each apply, `probe +1000ms/+3000ms/+8000ms` lines report MATCH or
+  DIFFERENT for the applied token; probes are read-only and never trigger
+  another apply.
+- Logs contain video ids (and quality tokens/settings values only). Nothing
+  is stored or sent anywhere; logs stay in the local console.
