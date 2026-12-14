@@ -7,7 +7,7 @@
  * - relays raw inputs to the service worker and applies returned
  *   decisions through the MAIN-world bridge;
  * - polls snapshots every 500 ms for up to 15 s until the derived list
- *   exists, then confirms once more after 1500 ms;
+ *   exists, then confirms once more after 1500 ms and again after 5000 ms;
  * - resets everything when the URL video id changes, from any signal;
  * - follows settings changes (an explicit change clears the manual
  *   override in the service worker first, then applies immediately).
@@ -41,6 +41,7 @@
   const POLL_INTERVAL_MS = 500;
   const POLL_WINDOW_MS = 15000;
   const CONFIRM_DELAY_MS = 1500;
+  const SECOND_CONFIRM_DELAY_MS = 5000;
   const PROBE_DELAYS_MS = [1000, 3000, 8000];
   const SW_SLOW_MS = 3000;
 
@@ -51,7 +52,9 @@
   let polling = false;
   let pollDeadline = 0;
   let pollTimer = null;
+  let pollCompletedForVideoId = null;
   let confirmTimer = null;
+  let secondConfirmTimer = null;
   let confirmPending = false;
   let userChoiceTimer = null;
   let swChain = Promise.resolve();
@@ -193,6 +196,8 @@
     confirmPending = false;
     clearTimer(confirmTimer);
     confirmTimer = null;
+    clearTimer(secondConfirmTimer);
+    secondConfirmTimer = null;
   }
 
   function stopUserChoiceTimer() {
@@ -206,6 +211,7 @@
     stopConfirm();
     stopUserChoiceTimer();
     clearProbes();
+    pollCompletedForVideoId = null;
     swState = freshState();
     lastSnapshot = null;
     lastHandledVideoId = videoId;
@@ -219,6 +225,7 @@
     stopConfirm();
     stopUserChoiceTimer();
     clearProbes();
+    pollCompletedForVideoId = null;
     swState = null;
     lastSnapshot = null;
     lastHandledVideoId = null;
@@ -323,6 +330,9 @@
         ' overrideActive=' + decision.overrideActive +
         ' userChoiceDeadline=' + decision.userChoiceDeadline,
     );
+    if (decision.overrideActive === true || typeof decision.userChoiceDeadline === 'number') {
+      stopConfirm();
+    }
     if (typeof decision.userChoiceDeadline === 'number') {
       stopUserChoiceTimer();
       const delay = Math.max(0, decision.userChoiceDeadline - Date.now());
@@ -372,6 +382,10 @@
       confirmTimer = null;
       requestSnapshot('confirm');
     }, CONFIRM_DELAY_MS);
+    secondConfirmTimer = window.setTimeout(() => {
+      secondConfirmTimer = null;
+      requestSnapshot('confirm');
+    }, SECOND_CONFIRM_DELAY_MS);
   }
 
   function startPolling(reason) {
@@ -416,6 +430,9 @@
     }
     if (effective !== lastHandledVideoId) {
       resetForVideo(effective);
+      if (currentVideoId() !== null) {
+        startPolling('video-change');
+      }
       return true;
     }
     return false;
@@ -453,7 +470,7 @@
   }
 
   function onSnapshotMessage(data) {
-    const changed = noticeVideoId(typeof data.videoId === 'string' ? data.videoId : null);
+    noticeVideoId(typeof data.videoId === 'string' ? data.videoId : null);
     lastSnapshot = {
       videoId: typeof data.videoId === 'string' ? data.videoId : null,
       levels: Array.isArray(data.levels) ? data.levels : [],
@@ -486,6 +503,7 @@
           }, POLL_INTERVAL_MS);
         } else {
           const applied = decision && decision.apply === true;
+          pollCompletedForVideoId = currentVideoId();
           stopPolling(applied ? 'applied' : 'poll-complete');
           if (applied) {
             scheduleConfirm();
@@ -493,9 +511,6 @@
         }
       }
     });
-    if (changed) {
-      startPolling('video-change');
-    }
   }
 
   function onQualityEventMessage(data) {
@@ -557,10 +572,7 @@
       clearProbes();
       return;
     }
-    const changed = noticeVideoId(typeof data.videoId === 'string' ? data.videoId : null);
-    if (changed && currentVideoId() !== null) {
-      startPolling('navigate-finish');
-    }
+    noticeVideoId(typeof data.videoId === 'string' ? data.videoId : null);
   }
 
   window.addEventListener('message', (event) => {
@@ -613,6 +625,12 @@
       } else if (urlId !== lastHandledVideoId) {
         resetForVideo(urlId);
         startPolling('watchdog');
+      } else if (
+        urlId !== null &&
+        !polling &&
+        pollCompletedForVideoId !== urlId
+      ) {
+        startPolling('watchdog-safety-net');
       }
     } catch (error) {
       warn('url watchdog failed: ' + errorText(error));
@@ -673,6 +691,7 @@
       return;
     }
     stopUserChoiceTimer();
+    stopConfirm();
     enqueue(async () => {
       const decision = await sendToWorker({
         type: 'settingsChanged',
