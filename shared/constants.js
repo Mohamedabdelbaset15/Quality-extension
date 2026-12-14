@@ -9,7 +9,7 @@
 
 /** Extension identity. Keep in sync with manifest.json. */
 export const EXTENSION_NAME = 'Video Quality Controller';
-export const EXTENSION_VERSION = '0.4.0';
+export const EXTENSION_VERSION = '0.4.1';
 
 /** Platforms planned for integration. Adapters live under /platforms. */
 export const PLATFORM_IDS = Object.freeze(['youtube', 'facebook', 'x']);

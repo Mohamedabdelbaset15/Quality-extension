@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Video Quality Controller",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Privacy-first local quality control for YouTube. Facebook and X are not implemented yet.",
   "action": {
     "default_title": "Video Quality Controller",

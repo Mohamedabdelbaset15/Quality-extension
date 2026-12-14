@@ -1,4 +1,4 @@
-# Manual Test Plan — v0.4.0
+# Manual Test Plan — v0.4.1
 
 Scope: verify the unpacked extension, its popup and service worker, the
 quality/fallback/manual-override engines through the browser test page, and
@@ -21,7 +21,7 @@ Record each run with: browser name and version, OS, date, tester, result.
 | --- | --- | --- |
 | 2.1 | Open `manifest.json` in an editor or JSON validator | Valid JSON, no trailing commas or comments |
 | 2.2 | Confirm `manifest_version` | `3` |
-| 2.3 | Confirm `name` and `version` | `Video Quality Controller`, `0.4.0` |
+| 2.3 | Confirm `name` and `version` | `Video Quality Controller`, `0.4.1` |
 | 2.4 | Confirm `permissions` | Exactly `["storage"]` |
 | 2.5 | Confirm `content_scripts` | Two entries, both matching only `https://www.youtube.com/*`; MAIN-world entry has `"world": "MAIN"` and `run_at: document_start`. No `host_permissions`, no `web_accessible_resources`, no `<all_urls>` |
 | 2.6 | Confirm `action.default_popup` and `background.service_worker` paths exist on disk | `popup/popup.html`, `background/service-worker.js` |
@@ -34,7 +34,7 @@ Record each run with: browser name and version, OS, date, tester, result.
 | 3.1 | Open `chrome://extensions`, enable Developer mode | Toggle is on |
 | 3.2 | Click **Load unpacked** and select the project root | Extension card appears |
 | 3.3 | Inspect the card | No red "Errors" button, no missing-file warnings |
-| 3.4 | Confirm the name and version | "Video Quality Controller", 0.4.0 |
+| 3.4 | Confirm the name and version | "Video Quality Controller", 0.4.1 |
 | 3.5 | Note the extension **ID** | A 32-character ID; needed for section 5 |
 | 3.6 | Open the service worker console via **Inspect views: service worker** | No startup log (warnings only, on failure) |
 | 3.7 | Reload the extension and reopen the worker console | No errors; ping from the popup still works |
@@ -75,7 +75,7 @@ count without adding or removing tests.
 | # | Check | Expected |
 | --- | --- | --- |
 | 6.1 | Toolbar icon opens the popup | 340px panel, no layout overflow |
-| 6.2 | Header | Title "Video Quality Controller", version badge `v0.4.0` |
+| 6.2 | Header | Title "Video Quality Controller", version badge `v0.4.1` |
 | 6.3 | Enabled checkbox | Checked by default; unchecking disables the quality controls and saves |
 | 6.4 | Preferred quality select | Options Auto, 144p, 240p, 360p, 480p, 720p, 1080p; Auto by default; changing it saves |
 | 6.5 | Data saver checkbox | Checked by default; changing it saves |
@@ -92,7 +92,7 @@ count without adding or removing tests.
 | 7.1 | In the worker console run `chrome.storage.local.get(null)` | Object contains the `vqc:settings` key |
 | 7.2 | Inspect `vqc:settings` | `{ enabled: true, preferredQuality: null, dataSaver: true }` |
 | 7.3 | Change a stored value, then reload the extension | Custom value is preserved (defaults are only seeded/backfilled when missing) |
-| 7.4 | In the worker console run `chrome.runtime.getManifest().version` | `"0.4.0"` |
+| 7.4 | In the worker console run `chrome.runtime.getManifest().version` | `"0.4.1"` |
 | 7.5 | Stop the worker (or wait for idle) and reopen the popup | Popup loads controls; ping wakes the worker |
 
 ## 8. Engine behaviour spot checks (optional, read-only)
@@ -128,7 +128,7 @@ page (module scope is not global, so prefer adding a test case instead).
 - YouTube support covers `watch?v=...` pages only. Shorts, home, channel, and
   live-specific UIs are out of scope and untested. Facebook and X are not
   implemented.
-- `manifest.json` reports version 0.4.0 for this release.
+- `manifest.json` reports version 0.4.1 for this release.
 - No icons, so the default toolbar icon is used.
 
 ## 11. Sign-off checklist
@@ -201,3 +201,15 @@ off by default (storage key absent) and has no popup control.
   another apply.
 - Logs contain video ids (and quality tokens/settings values only). Nothing
   is stored or sent anywhere; logs stay in the local console.
+
+## 14. Coordinator harness (synthetic, no YouTube)
+
+`tests/youtube-coordinator-harness.html` exercises the real content scripts
+and decision logic against a fake player (not referenced by the manifest).
+
+1. Serve the repo root, e.g. `python -m http.server 8133` in the project folder.
+2. Open `http://127.0.0.1:8133/tests/youtube-coordinator-harness.html?s=N`
+   for `N` in 1..8 (one scenario per load).
+3. Read the JSON verdict in the page (`pass`, checks, setter-pair times).
+   Scenarios cover first-signal races (S1–S4), disabled/Auto bounds (S5–S6),
+   manual-choice-then-next-video (S7), and apply/confirm timing (S8).

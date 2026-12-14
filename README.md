@@ -3,14 +3,14 @@
 A browser extension for unified video quality control across **YouTube**,
 **Facebook**, and **X (Twitter)**.
 
-> **Development status: v0.4.0 — YouTube adapter (watch pages only).**
+> **Development status: v0.4.1 — YouTube adapter (watch pages only).**
 > The quality selection, fallback, and manual-override logic are implemented
 > as pure JavaScript and covered by browser tests. A YouTube adapter now
 > applies the popup setting to `youtube.com/watch` pages. Facebook and X are
 > not implemented, and non-watch YouTube pages (Shorts, home, channel, live
 > UIs) are out of scope and untested.
 >
-> `manifest.json` and `EXTENSION_VERSION` now report `0.4.0`, matching this
+> `manifest.json` and `EXTENSION_VERSION` now report `0.4.1`, matching this
 > release.
 
 ## Why
@@ -349,7 +349,7 @@ Tests make no network requests and do not read or write extension storage.
 - Content script changes: reload the extension, then reload the YouTube tab.
 - Core engine changes: reload the test page; no extension reload required.
 
-## YouTube adapter (v0.4.0)
+## YouTube adapter (v0.4.1)
 
 On `youtube.com/watch` pages only, three parts cooperate:
 
@@ -420,7 +420,7 @@ applied to that video.
 
 1. ~~Quality engine plus deterministic fallback engine.~~ Done in v0.2.1.
 2. ~~Manual override core logic.~~ Done in v0.3.0.
-3. ~~Settings UI and YouTube watch-page adapter.~~ Done in v0.4.0.
+3. ~~Settings UI and YouTube watch-page adapter.~~ Done in v0.4.1.
 4. Facebook and X adapters behind a shared contract.
 5. Automated integration tests and store packaging.
 

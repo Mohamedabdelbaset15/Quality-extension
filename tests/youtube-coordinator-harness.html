@@ -1,0 +1,228 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>VQC coordinator harness</title></head><body>
+<!--
+  Synthetic coordinator harness (VQC-008). Not referenced by manifest.json.
+  Run: serve the repo root (e.g. python -m http.server 8133) and open
+  tests/youtube-coordinator-harness.html?s=N for N in 1..8. Each run writes
+  a JSON verdict into #out. Fake player + stubbed chrome.* only; the real
+  evaluate() from platforms/youtube/youtube-logic.js makes the decisions.
+-->
+<div id="movie_player"><video></video></div>
+<div class="ytp-quality-menu">
+  <div class="ytp-menuitem"><button id="b480" type="button">480p</button></div>
+  <div class="ytp-menuitem"><button id="bAuto" type="button">Auto</button></div>
+</div>
+<pre id="out">PENDING</pre>
+<script>
+var SCENARIO = Number((/[?&]s=(\d)/.exec(location.search) || [])[1] || 1);
+// Capture before replaceState changes the URL: relative script/module
+// URLs after that would resolve against /watch instead of /tests/.
+window.__logicModuleUrl = new URL('../platforms/youtube/youtube-logic.js', document.baseURI).href;
+window.__mainUrl = new URL('../platforms/youtube/main-world.js', document.baseURI).href;
+window.__contentUrl = new URL('../platforms/youtube/content.js', document.baseURI).href;
+window.__settings = { enabled: true, preferredQuality: 720, dataSaver: true };
+if (SCENARIO === 5) window.__settings.enabled = false;
+if (SCENARIO === 6) window.__settings.preferredQuality = null;
+window.__calls = [];
+window.__inputs = [];
+window.__quality = 'large';
+window.__ql = null;
+window.__storageListeners = [];
+var __resolveEval = null;
+window.__evalPromise = new Promise(function (res) { __resolveEval = res; });
+window.__evaluateFn = null;
+
+history.replaceState({}, '', SCENARIO >= 5 && SCENARIO !== 7 && SCENARIO !== 8 ? '/watch?v=D' + SCENARIO : '/watch?v=PRE');
+var p = document.getElementById('movie_player');
+p.getAvailableQualityLevels = function () { return ['hd720', 'large', 'medium', 'auto']; };
+p.getAvailableQualityData = function () {
+  return [
+    { quality: 'hd720', qualityLabel: '720p', isPlayable: true },
+    { quality: 'large', qualityLabel: '480p', isPlayable: true },
+    { quality: 'medium', qualityLabel: '360p', isPlayable: true },
+    { quality: 'auto', qualityLabel: 'Auto', isPlayable: true }
+  ];
+};
+p.getPlaybackQuality = function () { return window.__quality; };
+p.setPlaybackQualityRange = function (a, b) {
+  window.__calls.push({ t: performance.now(), kind: 'range', token: a, token2: b, vid: vidNow() });
+};
+p.setPlaybackQuality = function (a) {
+  window.__calls.push({ t: performance.now(), kind: 'single', token: a, vid: vidNow() });
+  window.__quality = a;
+};
+p.addEventListener = function (name, cb) { if (name === 'onPlaybackQualityChange') window.__ql = cb; };
+function vidNow() {
+  return (new URLSearchParams(location.search.replace(/^.*\?/, ''))).get('v') || new URL(location.href).searchParams.get('v');
+}
+window.chrome = {
+  storage: {
+    local: {
+      get: function (key) {
+        if (key === 'vqc:settings') return Promise.resolve({ 'vqc:settings': window.__settings });
+        return Promise.resolve({});
+      },
+      set: function () { return Promise.resolve(); }
+    },
+    onChanged: { addListener: function (fn) { window.__storageListeners.push(fn); } }
+  },
+  runtime: {
+    onInstalled: { addListener: function () {} },
+    onMessage: { addListener: function () {} },
+    getManifest: function () { return { version: '0.4.1' }; },
+    sendMessage: async function (msg) {
+      await window.__evalPromise;
+      window.__inputs.push({ type: msg.input && msg.input.type, videoKey: msg.input && msg.input.videoKey });
+      var r = window.__evaluateFn(msg.state, msg.input, window.__settings);
+      return { state: r.state, decision: r.decision };
+    }
+  }
+};
+window.__errors = [];
+window.addEventListener('error', function (e) { window.__errors.push(String(e.message)); });
+// Load the real classic scripts from the captured absolute URLs.
+[window.__mainUrl, window.__contentUrl].forEach(function (u) {
+  var s = document.createElement('script');
+  s.src = u;
+  s.async = false;
+  document.body.appendChild(s);
+});
+</script>
+<script type="module">
+const mod = await import(window.__logicModuleUrl);
+window.__evaluateFn = mod.evaluate;
+__resolveEval();
+
+const $ = (id) => document.getElementById(id);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const setVideo = (id) => history.replaceState({}, '', '/watch?v=' + id);
+function pairs() {
+  const out = [];
+  for (let i = 0; i + 1 < window.__calls.length; i++) {
+    if (window.__calls[i].kind === 'range' && window.__calls[i + 1].kind === 'single') {
+      out.push({ t: window.__calls[i].t, token: window.__calls[i].token, vid: window.__calls[i].vid });
+    }
+  }
+  return out;
+}
+function snapInputs(vid) {
+  return window.__inputs.filter((x) => x.type === 'snapshot' && (vid === undefined || x.videoKey === vid)).length;
+}
+async function waitForPair(vid, timeoutMs) {
+  const start = performance.now();
+  while (performance.now() - start < timeoutMs) {
+    const hit = pairs().find((x) => x.vid === vid && x.token === 'hd720');
+    if (hit) return hit;
+    await wait(50);
+  }
+  return null;
+}
+function resetRecords() { window.__calls = []; window.__inputs = []; }
+function finish(checks, extra = {}) {
+  const pass = Object.values(checks).every(Boolean);
+  $('out').textContent = JSON.stringify({
+    scenario: SCENARIO, pass, checks,
+    pairs: pairs().map((x) => ({ t: Math.round(x.t), token: x.token, vid: x.vid })),
+    snapshotInputs: snapInputs(),
+    errors: window.__errors,
+    ...extra,
+  }, null, 2);
+}
+async function setupPre() {
+  const t0 = performance.now();
+  while (!window.__ql && performance.now() - t0 < 3000) await wait(50);
+  const pair = await waitForPair('PRE', 4000);
+  resetRecords();
+  return pair;
+}
+const S = SCENARIO;
+try {
+if (S === 1 || S === 2) {
+  await setupPre();
+  const tChange = performance.now();
+  setVideo('A' + S);
+  if (S === 1) { window.__ql('medium'); } else { $('b480').click(); }
+  if (S === 1) {
+    const hit = await waitForPair('A1', 3200);
+    finish({ applyWithin3s: Boolean(hit), tokenOk: Boolean(hit && hit.token === 'hd720') },
+      { firstApplyDelayMs: hit ? Math.round(hit.t - tChange) : null });
+  } else {
+    await wait(7000);
+    const leaked = pairs().filter((x) => x.vid === 'A2');
+    finish({ noApplyWhilePending: leaked.length === 0, snapshotsBounded: snapInputs('A2') <= 3 },
+      { snapshotsA2: snapInputs('A2') });
+  }
+} else if (S === 3) {
+  await setupPre();
+  const tChange = performance.now();
+  window.dispatchEvent(new Event('yt-navigate-start'));
+  setVideo('A3');
+  window.dispatchEvent(new Event('yt-navigate-finish'));
+  const hit = await waitForPair('A3', 3200);
+  await wait(Math.max(0, 3200 - (performance.now() - tChange)));
+  const at3 = pairs().filter((x) => x.vid === 'A3').length;
+  await wait(3600);
+  const total = pairs().filter((x) => x.vid === 'A3').length;
+  finish({ applyWithin3s: Boolean(hit), exactlyTwoBy3s: at3 === 2, threeBy6s: total === 3 },
+    { firstApplyDelayMs: hit ? Math.round(hit.t - tChange) : null, pairsBy3s: at3, pairsTotal: total });
+} else if (S === 4) {
+  await setupPre();
+  setVideo('A4');
+  window.dispatchEvent(new Event('yt-navigate-finish'));
+  await waitForPair('A4', 3200);
+  resetRecords();
+  const tChange = performance.now();
+  setVideo('B4');
+  window.__ql('medium');
+  const hit = await waitForPair('B4', 3200);
+  finish({ applyOnB: Boolean(hit && hit.token === 'hd720') },
+    { firstApplyDelayMs: hit ? Math.round(hit.t - tChange) : null });
+} else if (S === 5 || S === 6) {
+  await wait(6000);
+  const snaps = snapInputs();
+  finish({ noApply: pairs().length === 0, snapshotsBounded: snaps <= 3 }, { snapshots: snaps });
+} else if (S === 7) {
+  const first = await waitForPair('PRE', 4000);
+  await wait(200);
+  resetRecords();
+  $('b480').click();
+  await wait(300);
+  window.__ql('large');
+  await wait(700);
+  const duringOverride = pairs().length;
+  setVideo('B7');
+  window.dispatchEvent(new Event('yt-navigate-finish'));
+  const tChange = performance.now();
+  const hit = await waitForPair('B7', 3200);
+  finish({ firstApplied: Boolean(first), noApplyDuringOverride: duringOverride === 0, applyOnB: Boolean(hit) },
+    { firstApplyDelayMs: hit ? Math.round(hit.t - tChange) : null });
+} else if (S === 8) {
+  const first = await waitForPair('PRE', 4000);
+  const tFirst = first ? first.t : performance.now();
+  await wait(Math.max(0, 6600 - (performance.now() - tFirst)));
+  const rel = pairs().filter((x) => x.vid === 'PRE').map((x) => Math.round(x.t - tFirst));
+  const timingOk = rel.length === 3 && rel[0] <= 300 && rel[1] >= 1100 && rel[1] <= 2200 && rel[2] >= 4300 && rel[2] <= 6500;
+  setVideo('U8');
+  window.dispatchEvent(new Event('yt-navigate-finish'));
+  const hitU = await waitForPair('U8', 3200);
+  const beforeOverride = pairs().filter((x) => x.vid === 'U8').length;
+  $('b480').click();
+  await wait(300);
+  window.__ql('large');
+  await wait(700);
+  const atOverride = performance.now();
+  await wait(6500);
+  const afterOverride = pairs().filter((x) => x.vid === 'U8' && x.t > atOverride).length;
+  finish({
+    threePairsTiming: timingOk && Boolean(first),
+    appliedOnU: Boolean(hitU),
+    noneAfterOverride: afterOverride === 0,
+  }, { relTimes: rel, pairsOnUBeforeOverride: beforeOverride });
+} else {
+  finish({ knownScenario: false });
+}
+} catch (e) {
+  finish({ scenarioCompleted: false }, { thrown: String((e && e.message) || e) });
+}
+</script>
+</body></html>
