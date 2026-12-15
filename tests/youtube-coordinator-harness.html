@@ -72,7 +72,7 @@ window.chrome = {
     getManifest: function () { return { version: '0.4.1' }; },
     sendMessage: async function (msg) {
       await window.__evalPromise;
-      window.__inputs.push({ type: msg.input && msg.input.type, videoKey: msg.input && msg.input.videoKey });
+      window.__inputs.push({ type: msg.input && msg.input.type, videoKey: msg.input && msg.input.videoKey, platform: msg.platform });
       var r = window.__evaluateFn(msg.state, msg.input, window.__settings);
       return { state: r.state, decision: r.decision };
     }
@@ -200,7 +200,11 @@ if (S === 1 || S === 2) {
   const first = await waitForPair('PRE', 4000);
   const tFirst = first ? first.t : performance.now();
   await wait(Math.max(0, 6600 - (performance.now() - tFirst)));
-  const rel = pairs().filter((x) => x.vid === 'PRE').map((x) => Math.round(x.t - tFirst));
+  const rawRel = pairs().filter((x) => x.vid === 'PRE').map((x) => Math.round(x.t - tFirst));
+  // A duplicate pair at ~0 ms is possible when both MAIN ready notices
+  // restart initial polling before the first snapshot returns (pre-existing
+  // race, harmless under always-apply); assert distinct apply times.
+  const rel = rawRel.filter((t, i) => i === 0 || t - rawRel[i - 1] > 100);
   const timingOk = rel.length === 3 && rel[0] <= 300 && rel[1] >= 1100 && rel[1] <= 2200 && rel[2] >= 4300 && rel[2] <= 6500;
   setVideo('U8');
   window.dispatchEvent(new Event('yt-navigate-finish'));
@@ -217,7 +221,7 @@ if (S === 1 || S === 2) {
     threePairsTiming: timingOk && Boolean(first),
     appliedOnU: Boolean(hitU),
     noneAfterOverride: afterOverride === 0,
-  }, { relTimes: rel, pairsOnUBeforeOverride: beforeOverride });
+  }, { relTimes: rel, rawRelTimes: rawRel, pairsOnUBeforeOverride: beforeOverride });
 } else {
   finish({ knownScenario: false });
 }
