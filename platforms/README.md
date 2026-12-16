@@ -27,6 +27,13 @@ not from runtime isolation of load failures.
    - `adapter.js` — may remain as an untouched scaffold.
 2. Add tests as `tests/<id>-*.test.js` and register them in
    `tests/quality-engine.test.js` with the guarded dynamic-import pattern.
+   No edits to the architecture test file lists are needed: discovery derives
+   platform ids from the registry imports, manifest content-script paths,
+   and `PLATFORM_IDS` in `shared/constants.js`, probes the conventional
+   filenames above, and follows the static import graph from the service
+   worker. A file with an unconventional name that nothing imports and the
+   manifest does not list cannot be discovered from a browser page — import
+   it or list it in the manifest.
 3. Add one manifest `content_scripts` entry per script, each `js` path inside
    exactly this `platforms/<id>/` folder and matching only this platform's
    host. Do not share a `js` file with another platform. Keep
@@ -43,6 +50,13 @@ not from runtime isolation of load failures.
    - nothing under `core/` or `shared/` imports from `platforms/`;
    - `background/service-worker.js` statically imports no `platforms/<id>/`
      file — only `platforms/registry.js`;
-   - no dynamic `import(` in `background/` or `platforms/registry.js`.
+   - no dynamic `import(` or `importScripts(` in any file reachable from the
+     service worker, and no `document.`/`window.`/web-storage/`XMLHttpRequest`
+     there either (the worker has no DOM);
+   - pure files (`core/**`, `shared/**`, `<id>-logic.js`, `service.js`) stay
+     free of `chrome.`/`document.`/`window.` references;
+   - manifest content scripts are classic scripts (no import/export syntax);
+   - every discovered platform file is registry-imported, manifest-listed,
+     or a documented `export {};` scaffold.
 6. Update the privacy section in the top-level `README.md` (what the new
    content scripts read on the platform's pages; nothing leaves the device).

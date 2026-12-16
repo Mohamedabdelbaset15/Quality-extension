@@ -314,12 +314,12 @@ chrome-extension://EXTENSION_ID/tests/quality-engine.test.html
 3. Open the URL above in a new tab.
 4. The page shows total, passed, and failed counts, plus failure details.
 
-Expected result for the current suite: **104 existing tests + 11 new
-architecture tests = 115 tests, 115 passed, 0 failed**, with the banner
-“All 115 tests passed.” Results are also available in the console and in
+Expected result for the current suite: **104 existing tests + 15 architecture tests + 10 architecture-analysis tests
+= 129 tests, 129 passed, 0 failed**, with the banner
+“All 129 tests passed.” Results are also available in the console and in
 `window.__VQC_TEST_RESULTS__`.
 
-The suite was executed in headless Chrome and Edge and produced 115/115 in
+The suite was executed in headless Chrome and Edge and produced 129/129 in
 both. Re-run it locally after any engine change; that is the authoritative
 check.
 
@@ -408,7 +408,7 @@ applied to that video.
 - YouTube watch pages: the popup setting is applied per video, manual menu
   choices are respected for that video only, and unavailable heights use the
   existing fallback policy.
-- 115 browser-based tests (104 existing + 11 new architecture/registry tests)
+- 129 browser-based tests (104 existing + 15 architecture + 10 analysis tests)
   pass in Chrome and Edge.
 
 ## What does not work yet
