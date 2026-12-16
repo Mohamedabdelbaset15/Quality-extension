@@ -18,6 +18,7 @@ let DEFAULT_SETTINGS;
 let registerManualOverrideTests;
 let registerYoutubeLogicTests;
 let registerArchitectureTests;
+let registerArchitectureAnalysisTests;
 let initializationError = null;
 
 try {
@@ -28,6 +29,7 @@ try {
   ({ registerManualOverrideTests } = await import('./manual-override.test.js'));
   ({ registerYoutubeLogicTests } = await import('./youtube-logic.test.js'));
   ({ registerArchitectureTests } = await import('./architecture.test.js'));
+  ({ registerArchitectureAnalysisTests } = await import('./architecture-analysis.test.js'));
 } catch (error) {
   initializationError = error;
 }
@@ -1211,6 +1213,12 @@ if (!initializationError) {
     assertDeepEqual,
   });
   registerArchitectureTests({
+    test,
+    assert,
+    assertEqual,
+    assertDeepEqual,
+  });
+  registerArchitectureAnalysisTests({
     test,
     assert,
     assertEqual,
