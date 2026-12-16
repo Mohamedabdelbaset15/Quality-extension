@@ -45,7 +45,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
 /** Runtime message types exchanged between popup, content scripts, and service worker. */
 export const MESSAGE_TYPES = Object.freeze({
   PING: 'vqc:ping',
-  YOUTUBE_EVALUATE: 'vqc:youtube-evaluate',
+  PLATFORM_EVALUATE: 'vqc:platform-evaluate',
 });
 
 /** Quality engine lifecycle states (used once the engine is implemented). */

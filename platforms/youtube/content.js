@@ -34,7 +34,7 @@
   const DEBUG_STATE_TYPE = 'vqc-yt-debug-state';
   const REQUEST_PROBE_TYPE = 'vqc-yt-request-probe';
   const PROBE_TYPE = 'vqc-yt-probe';
-  const EVALUATE_TYPE = 'vqc:youtube-evaluate';
+  const PLATFORM_EVALUATE_TYPE = 'vqc:platform-evaluate';
   const SETTINGS_KEY = 'vqc:settings';
   const DEBUG_KEY = 'vqc:debug';
 
@@ -254,7 +254,8 @@
         return null;
       }
       const response = await chrome.runtime.sendMessage({
-        type: EVALUATE_TYPE,
+        type: PLATFORM_EVALUATE_TYPE,
+        platform: 'youtube',
         state: swState,
         input,
       });

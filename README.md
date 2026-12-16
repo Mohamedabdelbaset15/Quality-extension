@@ -72,8 +72,11 @@ video_quality_controller/
 │   └── manual-override.js     # Implemented: pure per-video override logic
 │
 ├── platforms/
+│   ├── registry.js            # Implemented: static platform handler registry
+│   ├── README.md              # Checklist for adding a platform
 │   ├── youtube/
 │   │   ├── youtube-logic.js   # Implemented: pure tokens/classify/override/evaluate
+│   │   ├── service.js         # Implemented: registry handler adapter
 │   │   ├── main-world.js      # Implemented: MAIN-world player bridge
 │   │   ├── content.js         # Implemented: isolated-world coordinator
 │   │   └── adapter.js         # Scaffold from earlier phases (unused)
@@ -92,8 +95,10 @@ video_quality_controller/
     ├── manual-test-plan.md    # Manual verification plan
     ├── manual-override.test.js   # Manual override test cases
     ├── youtube-logic.test.js  # YouTube adapter logic test cases
+    ├── architecture.test.js   # Platform boundary + registry tests
+    ├── youtube-coordinator-harness.html  # Synthetic coordinator scenarios
     ├── quality-engine.test.html  # Browser test runner UI
-    └── quality-engine.test.js    # Engine + override + YouTube test runner
+    └── quality-engine.test.js    # Engine + override + YouTube + architecture runner
 ```
 
 `core/settings-manager.js` remains a scaffold; the service worker reads and
@@ -309,12 +314,12 @@ chrome-extension://EXTENSION_ID/tests/quality-engine.test.html
 3. Open the URL above in a new tab.
 4. The page shows total, passed, and failed counts, plus failure details.
 
-Expected result for the current suite: **68 existing tests + 36 new YouTube
-logic tests = 104 tests, 104 passed, 0 failed**, with the banner
-“All 104 tests passed.” Results are also available in the console and in
+Expected result for the current suite: **104 existing tests + 11 new
+architecture tests = 115 tests, 115 passed, 0 failed**, with the banner
+“All 115 tests passed.” Results are also available in the console and in
 `window.__VQC_TEST_RESULTS__`.
 
-The suite was executed in headless Chrome and Edge and produced 104/104 in
+The suite was executed in headless Chrome and Edge and produced 115/115 in
 both. Re-run it locally after any engine change; that is the authoritative
 check.
 
@@ -362,12 +367,22 @@ On `youtube.com/watch` pages only, three parts cooperate:
 2. **Isolated-world coordinator** (`platforms/youtube/content.js`, classic
    script): owns per-tab state and timers, reads settings and listens for
    changes, polls snapshots every 500 ms for up to 15 s until the derived
-   list exists (then confirms once more after 1500 ms), resets all per-video
-   state when the URL video id changes, and relays inputs to the service
-   worker.
-3. **Service worker + pure logic** (`background/service-worker.js` importing
-   `platforms/youtube/youtube-logic.js`): stateless; each message carries
-   `{state, input}` and returns `{state, decision}`. The pure module maps
+   list exists (then confirms after 1500 ms and again after 5000 ms), resets
+   all per-video state when the URL video id changes, and relays inputs to
+   the service worker with the generic platform message type.
+3. **Service worker + registry + pure logic** (`background/service-worker.js`
+   statically importing only `platforms/registry.js`): stateless; each
+   message carries `{platform, state, input}` and returns
+   `{state, decision}`. The registry statically imports the platform handler
+   modules (`platforms/youtube/service.js` wraps the pure module; MV3
+   service workers do not support dynamic `import()`), returns a handler
+   only when it exports `handleMessage`, and otherwise yields a safe
+   failure response with one warning — never an exception. Runtime
+   exceptions inside a handler are isolated by the worker's try/catch.
+   Honest limitation: because MV3 workers load static imports together, a
+   syntax or import error in any registered platform module prevents the
+   worker from starting; protection comes from the per-platform load test,
+   the boundary tests, and the manual check. The pure module maps
    tokens to heights, derives playable qualities, classifies events
    (5000 ms window), interprets menu clicks (last item = Auto, otherwise a
    5000 ms user-choice window), and reuses `core/manual-override.js` plus
@@ -385,7 +400,7 @@ applied to that video.
 - Manifest V3 loads cleanly in Chrome and Edge.
 - Popup edits enabled / preferred quality / data saver and shows the version.
 - Service worker seeds default settings once, answers a ping, and hosts the
-  stateless YouTube decision step.
+  stateless per-platform decision step via the static registry.
 - Quality engine selects exact matches, applies the Data Saver fallback policy,
   handles Auto, and returns adapter-ready results.
 - Fallback engine normalises mixed input, removes duplicates, sorts levels, and
@@ -393,8 +408,8 @@ applied to that video.
 - YouTube watch pages: the popup setting is applied per video, manual menu
   choices are respected for that video only, and unavailable heights use the
   existing fallback policy.
-- 104 browser-based tests (68 existing + 36 new YouTube logic) pass in Chrome
-  and Edge.
+- 115 browser-based tests (104 existing + 11 new architecture/registry tests)
+  pass in Chrome and Edge.
 
 ## What does not work yet
 

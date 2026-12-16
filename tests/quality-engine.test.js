@@ -17,6 +17,7 @@ let isPlainObject;
 let DEFAULT_SETTINGS;
 let registerManualOverrideTests;
 let registerYoutubeLogicTests;
+let registerArchitectureTests;
 let initializationError = null;
 
 try {
@@ -26,6 +27,7 @@ try {
   ({ DEFAULT_SETTINGS } = await import('../shared/constants.js'));
   ({ registerManualOverrideTests } = await import('./manual-override.test.js'));
   ({ registerYoutubeLogicTests } = await import('./youtube-logic.test.js'));
+  ({ registerArchitectureTests } = await import('./architecture.test.js'));
 } catch (error) {
   initializationError = error;
 }
@@ -1208,22 +1210,31 @@ if (!initializationError) {
     assertEqual,
     assertDeepEqual,
   });
+  registerArchitectureTests({
+    test,
+    assert,
+    assertEqual,
+    assertDeepEqual,
+  });
 }
 
-const results = initializationError
-  ? []
-  : tests.map(({ name, fn }) => {
-      try {
-        fn();
-        return { name, passed: true, error: null };
-      } catch (error) {
-        return {
-          name,
-          passed: false,
-          error: error instanceof Error ? error.message : String(error),
-        };
-      }
-    });
+// Tests may be async (architecture suite awaits lazy registry loads and
+// file reads); await each in registration order.
+const results = [];
+if (!initializationError) {
+  for (const { name, fn } of tests) {
+    try {
+      await fn();
+      results.push({ name, passed: true, error: null });
+    } catch (error) {
+      results.push({
+        name,
+        passed: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+}
 
 const passed = results.filter((result) => result.passed).length;
 const failed = results.length - passed;

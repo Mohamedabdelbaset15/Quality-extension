@@ -4,9 +4,15 @@
  * - Seeds default settings on first install (existing values preserved;
  *   a missing `enabled` key is backfilled for older stored objects).
  * - Answers a lightweight ping from the popup.
- * - Hosts the stateless YouTube decision step: each evaluate message
- *   carries { state, input }; current settings are read from storage here
- *   and the pure evaluate() function returns { state, decision }.
+ * - Hosts the stateless platform decision step: each evaluate message
+ *   carries { platform, state, input }; current settings are read from
+ *   storage here and the platform handler (statically imported through
+ *   platforms/registry.js, the only platform import allowed here)
+ *   returns { state, decision }. Unknown platforms get a safe failure
+ *   response; runtime handler throws are caught below. Note: because
+ *   MV3 workers load static imports together, a syntax/import error in
+ *   a registered platform module prevents this worker from starting —
+ *   see platforms/README.md.
  *
  * The message listener is registered synchronously at top level.
  * Nothing is logged except one-line warnings on failure, unless the
@@ -20,7 +26,7 @@ import {
   MESSAGE_TYPES,
 } from '../shared/constants.js';
 
-import { evaluate } from '../platforms/youtube/youtube-logic.js';
+import { platformRegistry } from '../platforms/registry.js';
 
 const LOG_PREFIX = '[Video Quality Controller]';
 const DEBUG_KEY = 'vqc:debug';
@@ -119,12 +125,31 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
 
-  if (message?.type === MESSAGE_TYPES.YOUTUBE_EVALUATE) {
+  if (message?.type === MESSAGE_TYPES.PLATFORM_EVALUATE) {
     (async () => {
       try {
         const settings = await readSettings();
         const debugOn = await isDebugOn();
-        const result = evaluate(message.state ?? null, message.input ?? {}, settings);
+        const handler = platformRegistry.getHandler(message.platform);
+        if (!handler) {
+          try {
+            sendResponse({
+              state: message.state ?? null,
+              decision: {
+                apply: false,
+                token: null,
+                height: null,
+                reason: 'evaluate-error',
+                overrideActive: false,
+                userChoiceDeadline: null,
+              },
+            });
+          } catch {
+            // Channel already closed; the caller handles a missing response.
+          }
+          return;
+        }
+        const result = handler.handleMessage(message, settings);
         if (debugOn) {
           const decision = result.decision ?? {};
           const input = message.input ?? {};

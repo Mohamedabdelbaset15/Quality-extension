@@ -56,15 +56,15 @@ Run this section once in Chrome and once in Edge.
 | # | Step | Expected |
 | --- | --- | --- |
 | 5.1 | Open `chrome-extension://EXTENSION_ID/tests/quality-engine.test.html` (the same scheme in Edge, using the Edge card's ID) | Page titled "Quality Engine Tests — Video Quality Controller" |
-| 5.2 | Read the three summary cards | Tests = 104, Passed = 104, Failed = 0 |
-| 5.3 | Read the status banner | "All 104 tests passed." |
-| 5.4 | Inspect the results list | 104 rows, each marked PASS |
+| 5.2 | Read the three summary cards | Tests = 115, Passed = 115, Failed = 0 |
+| 5.3 | Read the status banner | "All 115 tests passed." |
+| 5.4 | Inspect the results list | 115 rows, each marked PASS |
 | 5.5 | Confirm the failure section | Hidden; no failure details shown |
-| 5.6 | Open DevTools → Console | Log `[VQC tests] 104/104 passed`; no errors |
-| 5.7 | In the console run `window.__VQC_TEST_RESULTS__` | Object with `total: 104`, `passed: 104`, `failed: 0` |
+| 5.6 | Open DevTools → Console | Log `[VQC tests] 115/115 passed`; no errors |
+| 5.7 | In the console run `window.__VQC_TEST_RESULTS__` | Object with `total: 115`, `passed: 115`, `failed: 0` |
 | 5.8 | DevTools → Network while reloading the page | Only local extension files; no external requests |
-| 5.9 | Reload the page | Same 104/104 result |
-| 5.10 | Repeat 5.1–5.9 in the other browser | Identical 104/104 result |
+| 5.9 | Reload the page | Same 115/115 result |
+| 5.10 | Repeat 5.1–5.9 in the other browser | Identical 115/115 result |
 
 If the suite grows later, expect the displayed total to match the number of
 registered tests; the pass/fail rule stays "0 failed". Do not edit the expected
@@ -136,8 +136,8 @@ page (module scope is not global, so prefer adding a test case instead).
 - [ ] Manifest valid and complete; permissions unchanged (`storage` only)
 - [ ] Loads unpacked in Chrome
 - [ ] Loads unpacked in Edge
-- [ ] Automated engine suite: 104/104 in Chrome
-- [ ] Automated engine suite: 104/104 in Edge
+- [ ] Automated engine suite: 115/115 in Chrome
+- [ ] Automated engine suite: 115/115 in Edge
 - [ ] Popup renders correctly in light and dark mode
 - [ ] Service worker loads and responds
 - [ ] Default settings seeded once
@@ -213,3 +213,17 @@ and decision logic against a fake player (not referenced by the manifest).
 3. Read the JSON verdict in the page (`pass`, checks, setter-pair times).
    Scenarios cover first-signal races (S1–S4), disabled/Auto bounds (S5–S6),
    manual-choice-then-next-video (S7), and apply/confirm timing (S8).
+
+## 15. Platform isolation manual check (VQC-009)
+
+After reloading the unpacked extension:
+
+1. The extension card shows no errors.
+2. The service worker console shows no import errors (a syntax/import error
+   in any registered platform module prevents the worker from starting, so
+   this step is load-bearing).
+3. The popup opens and shows the version.
+4. With debug on (`vqc:debug` true, section 13), pick a quality in the popup
+   while a YouTube video plays; it applies and the service worker console
+   shows a `sw decision ... apply=true` line.
+5. Open the next video; it applies again.
