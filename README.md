@@ -354,6 +354,28 @@ Tests make no network requests and do not read or write extension storage.
 - Content script changes: reload the extension, then reload the YouTube tab.
 - Core engine changes: reload the test page; no extension reload required.
 
+## Dev builds
+
+To load an in-progress platform (for example X) as a **separate** extension
+next to the main one, generate a derived dev build instead of editing the
+source tree in place:
+
+```powershell
+powershell -File tools\make-dev-build.ps1 -Label x -Platforms x
+```
+
+The script copies the current source to `C:\dev\builds\vqc-dev-<Label>`
+(excluding `.git`, `docs`, `tools`, `tests`, `node_modules`, `*.patch`, and
+`_`-prefixed names) and patches only the copy's `manifest.json` (dev name,
+`version_name`, optional `-IconDir` icons, optionally only the requested
+platforms' content scripts). The source tree is never modified. The dev
+build is a derived copy with its **own extension ID and storage**, so its
+settings are independent of the main extension. While testing a platform
+that overlaps with the main extension, **disable the main extension** so
+only one of them acts on the page. After re-running the script, use Reload
+on the dev build's card. `tests/` is intentionally excluded from dev builds
+because the architecture tests assume the full manifest and tree.
+
 ## YouTube adapter (v0.4.1)
 
 On `youtube.com/watch` pages only, three parts cooperate:
